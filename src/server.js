@@ -744,6 +744,17 @@ async function runAutomations(jid, text, previousContact = null) {
   const contact = previousContact || db.contacts[jid] || {};
   const lower = text.toLowerCase();
 
+  if (db.settings?.businessType === 'restaurant') {
+    const products = (db.products || []).filter(p => p.available !== false);
+    const clean = normalizeText(text);
+    const matchedProduct = products.find(p => normalizeText(p.name) === clean);
+    if (matchedProduct) {
+      await sendText(jid, applyBotIntro(`Great choice. How many \"${matchedProduct.name}\" would you like to order?`, contact));
+      upsertContact(jid, { lastAutoReplyAt: now() });
+      return;
+    }
+  }
+
   let fallback = null;
   for (const rule of db.automations.filter(r => r.enabled)) {
     if (rule.type === 'fallback') { fallback = rule; continue; }
