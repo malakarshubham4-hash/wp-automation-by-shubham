@@ -34,9 +34,9 @@ const BUSINESS_PRESETS = {
     name: 'Restaurant / Cafe',
     tags: ['reservation', 'delivery', 'menu', 'catering'],
     automations: [
-      { id: 'restaurant_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}! 🍽️ Reply MENU for menu, BOOK for table booking, or DELIVERY for home delivery.' },
+      { id: 'restaurant_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. We are happy to assist you. Please reply MENU for today\'s menu, BOOK for a table reservation, or DELIVERY for home delivery support.' },
       { id: 'restaurant_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Welcome to {{business}}! 🍽️ Reply MENU for menu, BOOK for table booking, or DELIVERY for home delivery.' },
-      { id: 'restaurant_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'restaurant_fallback', type: 'fallback', enabled: true, message: 'Thank you for contacting {{business}}. Please choose one of the listed options so we can assist you quickly. If needed, our reservations team will reply shortly.' },
       { id: 'restaurant_menu', type: 'keyword', enabled: true, keyword: 'menu', message: 'Here is our menu. Please share what you would like to order, or ask for today’s special.' },
       { id: 'restaurant_book', type: 'keyword', enabled: true, keyword: 'book', message: 'Sure! Please share date, time, number of guests, and your name for reservation.' },
       { id: 'restaurant_delivery', type: 'keyword', enabled: true, keyword: 'delivery', message: 'Please share your order, delivery address, and phone number. We will confirm shortly.' }
@@ -50,9 +50,9 @@ const BUSINESS_PRESETS = {
     name: 'Doctor / Clinic',
     tags: ['appointment', 'patient', 'follow-up', 'report'],
     automations: [
-      { id: 'doctor_welcome', type: 'welcome', enabled: true, message: 'Hello, welcome to {{business}}. Reply APPOINTMENT to book a visit, TIMING for clinic hours, or REPORT for report-related help.' },
+      { id: 'doctor_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. For faster assistance, please reply APPOINTMENT to request a consultation, TIMING for clinic hours, or REPORT for report support.' },
       { id: 'doctor_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Hello, welcome to {{business}}. Reply APPOINTMENT to book a visit, TIMING for clinic hours, or REPORT for report-related help.' },
-      { id: 'doctor_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'doctor_fallback', type: 'fallback', enabled: true, message: 'Thank you for contacting {{business}}. Please choose one of the available options so we can route your request correctly. Our clinic team will reply shortly if needed.' },
       { id: 'doctor_appointment', type: 'keyword', enabled: true, keyword: 'appointment', message: 'Please share patient name, age, concern, preferred date/time, and contact number.' },
       { id: 'doctor_timing', type: 'keyword', enabled: true, keyword: 'timing', message: 'Clinic timings are 10 AM–7 PM. Please share your preferred slot.' },
       { id: 'doctor_emergency', type: 'keyword', enabled: true, keyword: 'emergency', message: 'If this is a medical emergency, please call emergency services immediately. For appointments, share your details here.' }
@@ -66,9 +66,9 @@ const BUSINESS_PRESETS = {
     name: 'Tutor / Coaching',
     tags: ['student', 'demo', 'fees', 'batch'],
     automations: [
-      { id: 'tutor_welcome', type: 'welcome', enabled: true, message: 'Hi! Welcome to {{business}}. Reply DEMO for free demo class, FEES for pricing, or BATCH for available batches.' },
+      { id: 'tutor_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. Please reply DEMO to schedule a trial class, FEES for fee details, or BATCH for available batch timings.' },
       { id: 'tutor_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Hi! Welcome to {{business}}. Reply DEMO for free demo class, FEES for pricing, or BATCH for available batches.' },
-      { id: 'tutor_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'tutor_fallback', type: 'fallback', enabled: true, message: 'Thank you for contacting {{business}}. Please choose one of the available options for accurate guidance. Our academic coordinator will reply shortly if required.' },
       { id: 'tutor_demo', type: 'keyword', enabled: true, keyword: 'demo', message: 'Sure! Please share student name, class/grade, subject, and preferred demo time.' },
       { id: 'tutor_fees', type: 'keyword', enabled: true, keyword: 'fees', message: 'Please share class/subject so we can send the right fee details.' },
       { id: 'tutor_batch', type: 'keyword', enabled: true, keyword: 'batch', message: 'We have weekday and weekend batches. Please share preferred timing.' }
@@ -82,9 +82,9 @@ const BUSINESS_PRESETS = {
     name: 'Salon / Spa',
     tags: ['booking', 'package', 'bridal', 'repeat'],
     automations: [
-      { id: 'salon_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}} 💇 Reply BOOK for appointment, PRICE for services, or BRIDAL for bridal packages.' },
+      { id: 'salon_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. Please reply BOOK for an appointment, PRICE for service rates, or BRIDAL for bridal package details.' },
       { id: 'salon_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Welcome to {{business}} 💇 Reply BOOK for appointment, PRICE for services, or BRIDAL for bridal packages.' },
-      { id: 'salon_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'salon_fallback', type: 'fallback', enabled: true, message: 'Thank you for contacting {{business}}. Please select one of the listed options so we can assist you better. Our salon desk will reply shortly if needed.' },
       { id: 'salon_book', type: 'keyword', enabled: true, keyword: 'book', message: 'Please share service, preferred date/time, and your name. We will confirm your slot.' },
       { id: 'salon_price', type: 'keyword', enabled: true, keyword: 'price', message: 'Please tell us the service you want — haircut, facial, spa, bridal, etc. We will share pricing.' },
       { id: 'salon_bridal', type: 'keyword', enabled: true, keyword: 'bridal', message: 'Congratulations! Please share wedding date, location, and services needed for bridal package details.' }
@@ -98,9 +98,9 @@ const BUSINESS_PRESETS = {
     name: 'Real Estate / Property',
     tags: ['buyer', 'seller', 'rent', 'site-visit'],
     automations: [
-      { id: 'realestate_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. Reply BUY, RENT, SELL, or VISIT and our property advisor will help you.' },
+      { id: 'realestate_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. Please reply BUY, RENT, SELL, or VISIT so our property advisor can assist you with the right options.' },
       { id: 'realestate_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Welcome to {{business}}. Reply BUY, RENT, SELL, or VISIT and our property advisor will help you.' },
-      { id: 'realestate_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'realestate_fallback', type: 'fallback', enabled: true, message: 'Thank you for contacting {{business}}. Please choose one of the listed options so we can guide you correctly. Our property advisor will reply shortly if required.' },
       { id: 'realestate_buy', type: 'keyword', enabled: true, keyword: 'buy', message: 'Please share budget, preferred location, property type, and timeline.' },
       { id: 'realestate_rent', type: 'keyword', enabled: true, keyword: 'rent', message: 'Please share location, budget, family/bachelor preference, and move-in date.' },
       { id: 'realestate_visit', type: 'keyword', enabled: true, keyword: 'visit', message: 'Please share your preferred date/time for site visit and property/location interest.' }
@@ -114,9 +114,9 @@ const BUSINESS_PRESETS = {
     name: 'E-commerce / Online Store',
     tags: ['order', 'support', 'cod', 'repeat'],
     automations: [
-      { id: 'ecommerce_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}} 🛒 Reply CATALOG for products, ORDER for order help, or SUPPORT for assistance.' },
+      { id: 'ecommerce_welcome', type: 'welcome', enabled: true, message: 'Welcome to {{business}}. Please reply CATALOG to browse products, ORDER for order-related help, or SUPPORT for assistance.' },
       { id: 'ecommerce_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Welcome to {{business}} 🛒 Reply CATALOG for products, ORDER for order help, or SUPPORT for assistance.' },
-      { id: 'ecommerce_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'ecommerce_fallback', type: 'fallback', enabled: true, message: 'Thank you for contacting {{business}}. Please choose one of the available options so we can resolve your request quickly. Our support team will reply shortly if needed.' },
       { id: 'ecommerce_catalog', type: 'keyword', enabled: true, keyword: 'catalog', message: 'Please tell us what product category you are looking for and we will share options.' },
       { id: 'ecommerce_order', type: 'keyword', enabled: true, keyword: 'order', message: 'Please share your order ID or product name. We will help you shortly.' },
       { id: 'ecommerce_support', type: 'keyword', enabled: true, keyword: 'support', message: 'Please describe your issue with order ID/photo if available. Our team will reply soon.' }
@@ -130,9 +130,9 @@ const BUSINESS_PRESETS = {
     name: 'Freelancer / Service Provider',
     tags: ['lead', 'proposal', 'client', 'follow-up'],
     automations: [
-      { id: 'freelancer_welcome', type: 'welcome', enabled: true, message: 'Hi! Thanks for contacting {{business}}. Reply SERVICE for services, PRICE for pricing, or CALL to schedule a discussion.' },
+      { id: 'freelancer_welcome', type: 'welcome', enabled: true, message: 'Thank you for contacting {{business}}. Please reply SERVICE for service details, PRICE for pricing, or CALL to schedule a discussion.' },
       { id: 'freelancer_greeting', type: 'greeting', enabled: true, keywords: ['hi', 'hello', 'hey', 'hii', 'hlo', 'namaste'], message: 'Hi! Thanks for contacting {{business}}. Reply SERVICE for services, PRICE for pricing, or CALL to schedule a discussion.' },
-      { id: 'freelancer_fallback', type: 'fallback', enabled: true, message: 'Thanks for contacting {{business}}. Please choose an option from the message above, or our team will reply shortly.' },
+      { id: 'freelancer_fallback', type: 'fallback', enabled: true, message: 'Thank you for your message. Please choose one of the listed options so we can assist you efficiently. We will reply shortly if further discussion is needed.' },
       { id: 'freelancer_service', type: 'keyword', enabled: true, keyword: 'service', message: 'Please share what service you need, your goal, budget, and deadline.' },
       { id: 'freelancer_price', type: 'keyword', enabled: true, keyword: 'price', message: 'Pricing depends on scope. Please share requirements and we will send an estimate.' },
       { id: 'freelancer_call', type: 'keyword', enabled: true, keyword: 'call', message: 'Sure, please share your preferred time for a quick call.' }
@@ -218,6 +218,43 @@ const CONVERSATION_FLOWS = {
 };
 
 function mainMenuText() {
+  const db = readDb();
+  const businessType = db.settings?.businessType || 'freelancer';
+
+  if (businessType === 'doctor') {
+    return [
+      'Please choose an option:',
+      '• APPOINTMENT',
+      '• TIMING',
+      '• REPORT',
+      '',
+      'Tap or type any one keyword above.'
+    ].join('\n');
+  }
+
+  if (businessType === 'restaurant') {
+    return [
+      'Please choose an option:',
+      '• MENU',
+      '• BOOK',
+      '• DELIVERY',
+      '',
+      'Tap or type any one keyword above.'
+    ].join('\n');
+  }
+  if (businessType === 'tutor') {
+    return ['Please choose an option:','• DEMO','• FEES','• BATCH','','Tap or type any one keyword above.'].join('\n');
+  }
+  if (businessType === 'salon') {
+    return ['Please choose an option:','• BOOK','• PRICE','• BRIDAL','','Tap or type any one keyword above.'].join('\n');
+  }
+  if (businessType === 'realestate') {
+    return ['Please choose an option:','• BUY','• RENT','• SELL','• VISIT','','Tap or type any one keyword above.'].join('\n');
+  }
+  if (businessType === 'ecommerce') {
+    return ['Please choose an option:','• CATALOG','• ORDER','• SUPPORT','','Tap or type any one keyword above.'].join('\n');
+  }
+
   return [
     'Please choose an option:',
     '• BOOK',
@@ -239,17 +276,37 @@ function mapNumericChoice(text='') {
   return null;
 }
 
+function isExplicitFlowSwitch(text='') {
+  const t = normalizeText(text);
+  if (!t) return false;
+  if (['restart','start over','reset','change','change option','switch','menu','main menu','cancel','stop'].includes(t)) return true;
+  return /^switch\s+to\s+/.test(t) || /^change\s+to\s+/.test(t);
+}
+
 function detectFlow(text) {
   const lower = normalizeText(text);
+  const db = readDb();
+  const businessType = db.settings?.businessType || 'freelancer';
+  const allowedByType = {
+    doctor: ['clinic_appointment'],
+    restaurant: ['hotel_booking', 'product_order'],
+    tutor: ['tutor_demo'],
+    realestate: ['property_visit'],
+    ecommerce: ['product_order'],
+    salon: ['clinic_appointment'],
+    freelancer: ['hotel_booking', 'clinic_appointment', 'tutor_demo', 'property_visit', 'product_order']
+  };
+  const allowed = new Set(allowedByType[businessType] || allowedByType.freelancer);
+
   const choice = mapNumericChoice(lower);
-  if (choice) return choice;
-  const direct = Object.entries(CONVERSATION_FLOWS).find(([_, flow]) => flow.intents.some(i => lower.includes(normalizeText(i))))?.[0];
+  if (choice && allowed.has(choice)) return choice;
+  const direct = Object.entries(CONVERSATION_FLOWS).find(([id, flow]) => allowed.has(id) && flow.intents.some(i => lower.includes(normalizeText(i))))?.[0];
   if (direct) return direct;
-  if ((lower.includes('book') || lower.includes('booking') || lower.includes('reserve')) && (lower.includes('hotel') || lower.includes('room') || lower.includes('table') || lower.includes('restaurant'))) return 'hotel_booking';
-  if (lower.includes('appointment') || lower.includes('doctor') || lower.includes('clinic')) return 'clinic_appointment';
-  if (lower.includes('demo') || lower.includes('class') || lower.includes('tuition') || lower.includes('course')) return 'tutor_demo';
-  if (lower.includes('property') || lower.includes('flat') || lower.includes('site visit') || lower.includes('rent') || lower.includes('buy')) return 'property_visit';
-  if (lower.includes('order') || lower.includes('catalog') || lower.includes('product') || lower.includes('support')) return 'product_order';
+  if ((lower.includes('book') || lower.includes('booking') || lower.includes('reserve')) && (lower.includes('hotel') || lower.includes('room') || lower.includes('table') || lower.includes('restaurant')) && allowed.has('hotel_booking')) return 'hotel_booking';
+  if ((lower.includes('appointment') || lower.includes('doctor') || lower.includes('clinic')) && allowed.has('clinic_appointment')) return 'clinic_appointment';
+  if ((lower.includes('demo') || lower.includes('class') || lower.includes('tuition') || lower.includes('course')) && allowed.has('tutor_demo')) return 'tutor_demo';
+  if ((lower.includes('property') || lower.includes('flat') || lower.includes('site visit') || lower.includes('rent') || lower.includes('buy')) && allowed.has('property_visit')) return 'property_visit';
+  if ((lower.includes('order') || lower.includes('catalog') || lower.includes('product') || lower.includes('support')) && allowed.has('product_order')) return 'product_order';
   return null;
 }
 function fillTemplate(text, data = {}) {
@@ -319,12 +376,28 @@ async function handleConversationFlow(jid, text) {
   const active = db.conversations[jid];
   const switchFlow = detectFlow(text);
   if (active && switchFlow && switchFlow !== active.flowId) {
+    const explicitSwitch = isExplicitFlowSwitch(text) || !!mapNumericChoice(text);
+    if (!explicitSwitch) {
+      const flow = CONVERSATION_FLOWS[active.flowId];
+      const step = flow?.steps?.[active.stepIndex];
+      if (step) {
+        await sendText(jid, `Please continue this booking first. ${step.question}\nIf you want to change service, reply: MENU`);
+        return true;
+      }
+    }
     db.conversations[jid] = { flowId: switchFlow, stepIndex: 0, answers: {}, startedAt: now() };
     writeDb(db);
     await sendText(jid, applyBotIntro(CONVERSATION_FLOWS[switchFlow].steps[0].question));
     return true;
   }
   if (active && CONVERSATION_FLOWS[active.flowId]) {
+    const t = normalizeText(text);
+    if (['menu','main menu','cancel','stop','start over','restart','reset'].includes(t)) {
+      delete db.conversations[jid];
+      writeDb(db);
+      await sendText(jid, applyBotIntro(mainMenuText(), {}, true));
+      return true;
+    }
     const flow = CONVERSATION_FLOWS[active.flowId];
     const step = flow.steps[active.stepIndex];
     const db2 = readDb();
@@ -399,7 +472,7 @@ async function handleConversationFlow(jid, text) {
     writeDb(db);
     const tags = Array.from(new Set([...(db.contacts[jid]?.tags || []), flow.tag]));
     upsertContact(jid, { ...active.answers, tags, status: flow.status, notes: `${flow.name}: ${JSON.stringify(active.answers)}`, lastFlow: active.flowId, lastBookingId: booking.id });
-    await sendText(jid, fillTemplate(flow.complete, active.answers));
+    await sendText(jid, applyBotIntro(fillTemplate(flow.complete, active.answers), db.contacts[jid] || active.answers));
     return true;
   }
   const flowId = detectFlow(text);
@@ -526,7 +599,7 @@ function applyBotIntro(message, contact = {}, forceIntro = false) {
   const db = readDb();
   const enabled = db.settings?.botIntroEnabled !== false;
   const botName = db.settings?.botName || 'Assistant Bot';
-  const base = renderTemplate(message, contact);
+  const base = professionalizeMessage(renderTemplate(message, contact), db.settings?.businessType || 'freelancer');
   if (!enabled) return base;
   const last = contact?.lastAutoReplyAt ? new Date(contact.lastAutoReplyAt).getTime() : 0;
   const shouldIntro = !last || (Date.now() - last > 12 * 60 * 60 * 1000);
@@ -539,6 +612,26 @@ function applyBotIntro(message, contact = {}, forceIntro = false) {
   if (tone === 'formal') return `Hello${contact?.name ? ' ' + contact.name : ''}. Welcome to ${brand}. ${base}`;
   if (tone === 'friendly') return `Hi${contact?.name ? ' ' + contact.name : ''}! Welcome to ${brand}. ${base}`;
   return `Hi${contact?.name ? ' ' + contact.name : ''}, welcome to ${brand}. ${base}`;
+}
+
+function professionalizeMessage(message = '', businessType = 'freelancer') {
+  const text = String(message || '').trim();
+  if (!text) return text;
+
+  const normalizers = {
+    doctor: t => t.replace(/team will confirm shortly\.?/gi, 'our clinic team will confirm your appointment shortly.'),
+    restaurant: t => t.replace(/team will confirm shortly\.?/gi, 'our reservations team will confirm shortly.'),
+    tutor: t => t.replace(/team will confirm shortly\.?/gi, 'our academic coordinator will confirm shortly.'),
+    salon: t => t.replace(/team will confirm shortly\.?/gi, 'our salon desk will confirm shortly.'),
+    realestate: t => t.replace(/team will confirm shortly\.?/gi, 'our property advisor will confirm shortly.'),
+    ecommerce: t => t.replace(/team will confirm shortly\.?/gi, 'our support team will confirm shortly.'),
+    freelancer: t => t.replace(/team will confirm shortly\.?/gi, 'I will confirm the next steps shortly.')
+  };
+
+  let out = (normalizers[businessType] || (x => x))(text);
+  out = out.replace(/\s{2,}/g, ' ').trim();
+  if (!/[.!?]$/.test(out)) out += '.';
+  return out;
 }
 
 function analytics(db) {
@@ -649,7 +742,7 @@ async function runAutomations(jid, text, previousContact = null) {
     if (rule.type === 'fallback') { fallback = rule; continue; }
     if (rule.type === 'welcome' && !contact.welcomedAt) {
       await sendText(jid, applyBotIntro(rule.message + '\n\n' + mainMenuText(), contact));
-      upsertContact(jid, { welcomedAt: now(), menuShownAt: now() });
+      upsertContact(jid, { welcomedAt: now(), menuShownAt: now(), lastAutoReplyAt: now() });
       return;
     }
     if (rule.type === 'greeting') {
@@ -661,15 +754,22 @@ async function runAutomations(jid, text, previousContact = null) {
         return;
       }
     }
-    if (rule.type === 'keyword' && rule.keyword && lower.includes(String(rule.keyword).toLowerCase())) {
-      await sendText(jid, applyBotIntro(rule.message, contact));
-      return;
+    if (rule.type === 'keyword' && rule.keyword) {
+      const kw = normalizeText(String(rule.keyword));
+      const clean = normalizeText(text);
+      const kwRegex = new RegExp(`(^|\\s)${kw.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}(\\s|$)`);
+      if (clean === kw || kwRegex.test(clean)) {
+        await sendText(jid, applyBotIntro(rule.message, contact));
+        upsertContact(jid, { lastAutoReplyAt: now() });
+        return;
+      }
     }
   }
   if (fallback) {
     const recentlyMenu = contact?.menuShownAt && (Date.now() - new Date(contact.menuShownAt).getTime() < 5*60*1000);
     if (!recentlyMenu) {
-      await sendText(jid, applyBotIntro(mainMenuText(), contact));
+      const fallbackText = [fallback.message || 'Thanks for your message.', '', mainMenuText()].join('\n');
+      await sendText(jid, applyBotIntro(fallbackText, contact));
       upsertContact(jid, { lastAutoReplyAt: now(), menuShownAt: now() });
     }
   }
@@ -719,7 +819,8 @@ async function startWhatsApp() {
       addMessage(savedMsg);
       if (!fromMe) {
         const normalized = normalizeText(text);
-        const allowedShort = isGreeting(normalized) || ['book','appointment','demo','property','support','order'].includes(normalized);
+        const hasActiveConversation = !!readDb().conversations?.[remoteJid];
+        const allowedShort = hasActiveConversation || isGreeting(normalized) || ['book','appointment','demo','property','support','order'].includes(normalized);
         if (normalized.length < 2 && !allowedShort) continue;
         handleConversationFlow(remoteJid, text).then(handled => {
           if (!handled) return runAutomations(remoteJid, text, existingContact);
