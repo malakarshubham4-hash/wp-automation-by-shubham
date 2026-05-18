@@ -497,6 +497,7 @@ const defaultDb = () => ({
   ],
   campaigns: [],
   tasks: [],
+  products: [],
   conversations: {},
   bookings: [],
   integrations: { googleSheetsWebhook: '', zapierWebhook: '', makeWebhook: '' },
@@ -732,6 +733,12 @@ async function sendText(to, message) {
   return { to: target, id: result?.key?.id };
 }
 
+function formatRestaurantMenu(products = []) {
+  if (!products.length) return '';
+  const lines = products.map((p, i) => `${i + 1}. ${p.name}${p.price ? ` - ₹${p.price}` : ''}${p.category ? ` (${p.category})` : ''}`);
+  return ['Today\'s Menu:', ...lines, '', 'Reply with item name + quantity to place order.'].join('\n');
+}
+
 async function runAutomations(jid, text, previousContact = null) {
   const db = readDb();
   const contact = previousContact || db.contacts[jid] || {};
@@ -759,7 +766,12 @@ async function runAutomations(jid, text, previousContact = null) {
       const clean = normalizeText(text);
       const kwRegex = new RegExp(`(^|\\s)${kw.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}(\\s|$)`);
       if (clean === kw || kwRegex.test(clean)) {
-        await sendText(jid, applyBotIntro(rule.message, contact));
+        let outbound = rule.message;
+        if (db.settings?.businessType === 'restaurant' && kw === 'menu') {
+          const menuText = formatRestaurantMenu(db.products || []);
+          if (menuText) outbound = menuText;
+        }
+        await sendText(jid, applyBotIntro(outbound, contact));
         upsertContact(jid, { lastAutoReplyAt: now() });
         return;
       }
@@ -1065,6 +1077,30 @@ app.delete('/api/templates/:id', requireAuth, (req, res) => {
   writeDb(db);
   res.json({ ok: true });
 });
+app.get('/api/products', requireAuth, (req, res) => res.json({ ok: true, products: readDb().products || [] }));
+app.post('/api/products', requireAuth, (req, res) => {
+  const db = readDb();
+  const product = {
+    id: req.body.id || id('prd'),
+    name: String(req.body.name || '').trim(),
+    price: String(req.body.price || '').trim(),
+    category: String(req.body.category || '').trim(),
+    available: req.body.available !== false,
+    updatedAt: now(),
+    createdAt: req.body.id ? undefined : now()
+  };
+  if (!product.name) return res.status(400).json({ ok: false, error: 'Product name is required' });
+  db.products = [product, ...(db.products || []).filter(p => p.id !== product.id)].slice(0, 500);
+  writeDb(db);
+  res.json({ ok: true, product, products: db.products });
+});
+app.delete('/api/products/:id', requireAuth, (req, res) => {
+  const db = readDb();
+  db.products = (db.products || []).filter(p => p.id !== req.params.id);
+  writeDb(db);
+  res.json({ ok: true, products: db.products });
+});
+
 app.get('/api/tasks', requireAuth, (req, res) => res.json({ ok: true, tasks: readDb().tasks }));
 app.post('/api/tasks', requireAuth, (req, res) => {
   const db = readDb();
