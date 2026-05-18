@@ -994,7 +994,9 @@ app.put('/api/bookings/:id', requireAuth, async (req, res) => {
       await sendText(updatedBooking.jid, msg);
     }
     if (updatedBooking?.jid && req.body?.status === 'cancelled') {
-      const msg = `Hi ${updatedBooking.name || ''}, your ${updatedBooking.type || 'request'} has been cancelled. If you want, reply BOOK/APPOINTMENT to choose a new slot.`.replace(/\s+/g, ' ').trim();
+      const businessType = db.settings?.businessType || 'freelancer';
+      const rebookKeyword = businessType === 'doctor' ? 'APPOINTMENT' : (businessType === 'restaurant' ? 'BOOK' : 'BOOK/APPOINTMENT');
+      const msg = `Hi ${updatedBooking.name || ''}, your ${updatedBooking.type || 'request'} has been cancelled. If you want, reply ${rebookKeyword} to choose a new slot.`.replace(/\s+/g, ' ').trim();
       await sendText(updatedBooking.jid, msg);
     }
   } catch (e) {
