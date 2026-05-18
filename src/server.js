@@ -21,6 +21,8 @@ const APP_NAME = process.env.APP_NAME || 'WP Automation by Ritik';
 const BUSINESS_NAME = process.env.BUSINESS_NAME || 'Your Business';
 const WELCOME_MESSAGE = process.env.WELCOME_MESSAGE || 'Hi! Thanks for messaging us. How can we help you today?';
 const SHEET_TOKEN = process.env.SHEET_TOKEN || API_KEY;
+const STAFF_API_KEY = process.env.STAFF_API_KEY || '';
+const VIEWER_API_KEY = process.env.VIEWER_API_KEY || '';
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.env.HOME || process.cwd(), '.wp-automation-by-ritik');
 const AUTH_DIR = path.join(DATA_DIR, 'auth');
@@ -560,10 +562,30 @@ async function postWebhook(url, payload) {
     await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
   } catch (e) { lastError = e.message; }
 }
+function resolveRoleFromToken(supplied = '') {
+  if (!supplied) return null;
+  if (supplied === API_KEY) return 'admin';
+  if (STAFF_API_KEY && supplied === STAFF_API_KEY) return 'staff';
+  if (VIEWER_API_KEY && supplied === VIEWER_API_KEY) return 'viewer';
+  return null;
+}
+function roleRank(role = 'viewer') {
+  if (role === 'admin') return 3;
+  if (role === 'staff') return 2;
+  return 1;
+}
 function requireAuth(req, res, next) {
   const supplied = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (supplied === API_KEY) return next();
+  const role = resolveRoleFromToken(supplied);
+  if (role) { req.userRole = role; return next(); }
   return res.status(401).json({ ok: false, error: 'Unauthorized' });
+}
+function requireRole(minRole = 'viewer') {
+  return (req, res, next) => {
+    const role = req.userRole || 'viewer';
+    if (roleRank(role) >= roleRank(minRole)) return next();
+    return res.status(403).json({ ok: false, error: `Forbidden: ${minRole} role required` });
+  };
 }
 function requireSheetToken(req, res, next) {
   const supplied = req.query.token || req.headers['x-sheet-token'];
@@ -922,14 +944,14 @@ app.get('/api/contacts.csv', requireAuth, (req, res) => {
   res.setHeader('content-disposition', 'attachment; filename=contacts.csv');
   res.send(csv);
 });
-app.post('/api/contacts', requireAuth, (req, res) => {
+app.post('/api/contacts', requireAuth, requireRole('staff'), (req, res) => {
   try {
     const id = normalizeJid(req.body.jid || req.body.phone || req.body.to);
     const contact = upsertContact(id, req.body);
     res.json({ ok: true, contact });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
-app.delete('/api/contacts/:jid', requireAuth, (req, res) => {
+app.delete('/api/contacts/:jid', requireAuth, requireRole('staff'), (req, res) => {
   const db = readDb();
   delete db.contacts[normalizeJid(req.params.jid)];
   writeDb(db);
@@ -940,7 +962,7 @@ app.get('/api/followups', requireAuth, (req, res) => {
   const contacts = Object.values(db.contacts).filter(c => c.nextFollowUpAt).sort((a,b) => String(a.nextFollowUpAt).localeCompare(String(b.nextFollowUpAt)));
   res.json({ ok: true, followUps: contacts });
 });
-app.post('/api/followups', requireAuth, (req, res) => {
+app.post('/api/followups', requireAuth, requireRole('staff'), (req, res) => {
   try {
     const id = normalizeJid(req.body.jid || req.body.phone || req.body.to);
     const contact = upsertContact(id, { nextFollowUpAt: req.body.nextFollowUpAt || req.body.date, followUpNote: req.body.note || req.body.followUpNote || '' });
@@ -949,7 +971,7 @@ app.post('/api/followups', requireAuth, (req, res) => {
 });
 
 
-app.post('/api/quick-setup', requireAuth, (req, res) => {
+app.post('/api/quick-setup', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   const businessType = req.body.businessType || 'freelancer';
   const preset = BUSINESS_PRESETS[businessType] || BUSINESS_PRESETS.freelancer;
@@ -970,7 +992,7 @@ app.post('/api/quick-setup', requireAuth, (req, res) => {
 });
 
 app.get('/api/settings', requireAuth, (req, res) => res.json({ ok: true, settings: readDb().settings || {} }));
-app.put('/api/settings', requireAuth, (req, res) => {
+app.put('/api/settings', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   db.settings = { ...(db.settings || {}), ...req.body, updatedAt: now() };
   writeDb(db);
@@ -978,14 +1000,14 @@ app.put('/api/settings', requireAuth, (req, res) => {
 });
 
 app.get('/api/integrations', requireAuth, (req, res) => res.json({ ok: true, integrations: readDb().integrations }));
-app.put('/api/integrations', requireAuth, (req, res) => {
+app.put('/api/integrations', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   db.integrations = { ...db.integrations, ...req.body };
   writeDb(db);
   res.json({ ok: true, integrations: db.integrations });
 });
 app.get('/api/automations', requireAuth, (req, res) => res.json({ ok: true, automations: readDb().automations }));
-app.put('/api/automations', requireAuth, (req, res) => {
+app.put('/api/automations', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   db.automations = Array.isArray(req.body.automations) ? req.body.automations : db.automations;
   writeDb(db);
@@ -999,7 +1021,7 @@ app.get('/api/bookings', requireAuth, (req, res) => {
   if (req.query.type) bookings = bookings.filter(b => String(b.type).toLowerCase().includes(String(req.query.type).toLowerCase()));
   res.json({ ok: true, bookings });
 });
-app.put('/api/bookings/:id', requireAuth, async (req, res) => {
+app.put('/api/bookings/:id', requireAuth, requireRole('staff'), async (req, res) => {
   const db = readDb();
   let updatedBooking = null;
   db.bookings = (db.bookings || []).map(b => {
@@ -1054,7 +1076,7 @@ app.get('/api/options', requireAuth, (req, res) => {
 
 app.get('/api/flows', requireAuth, (req, res) => res.json({ ok: true, flows: Object.entries(CONVERSATION_FLOWS).map(([id, f]) => ({ id, name: f.name, intents: f.intents, steps: f.steps })) }));
 app.get('/api/presets', requireAuth, (req, res) => res.json({ ok: true, presets: Object.entries(BUSINESS_PRESETS).map(([id, p]) => ({ id, name: p.name, tags: p.tags })) }));
-app.post('/api/presets/apply', requireAuth, (req, res) => {
+app.post('/api/presets/apply', requireAuth, requireRole('admin'), (req, res) => {
   const presetId = req.body.preset || req.body.id;
   const preset = BUSINESS_PRESETS[presetId];
   if (!preset) return res.status(404).json({ ok: false, error: 'Preset not found' });
@@ -1067,7 +1089,7 @@ app.post('/api/presets/apply', requireAuth, (req, res) => {
   res.json({ ok: true, preset: { id: presetId, name: preset.name }, automations: db.automations, templates: db.templates });
 });
 app.get('/api/templates', requireAuth, (req, res) => res.json({ ok: true, templates: readDb().templates }));
-app.post('/api/templates', requireAuth, (req, res) => {
+app.post('/api/templates', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   const template = { id: req.body.id || id('tpl'), name: req.body.name || 'Untitled', text: req.body.text || '' };
   db.templates = [template, ...db.templates.filter(t => t.id !== template.id)];
@@ -1075,21 +1097,21 @@ app.post('/api/templates', requireAuth, (req, res) => {
   res.json({ ok: true, template });
 });
 
-app.put('/api/templates/:id', requireAuth, (req, res) => {
+app.put('/api/templates/:id', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   db.templates = db.templates.map(t => t.id === req.params.id ? { ...t, name: req.body.name || t.name, text: req.body.text || t.text, updatedAt: now() } : t);
   writeDb(db);
   res.json({ ok: true, templates: db.templates });
 });
 
-app.delete('/api/templates/:id', requireAuth, (req, res) => {
+app.delete('/api/templates/:id', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   db.templates = db.templates.filter(t => t.id !== req.params.id);
   writeDb(db);
   res.json({ ok: true });
 });
 app.get('/api/products', requireAuth, (req, res) => res.json({ ok: true, products: readDb().products || [] }));
-app.post('/api/products', requireAuth, (req, res) => {
+app.post('/api/products', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   const product = {
     id: req.body.id || id('prd'),
@@ -1105,7 +1127,7 @@ app.post('/api/products', requireAuth, (req, res) => {
   writeDb(db);
   res.json({ ok: true, product, products: db.products });
 });
-app.delete('/api/products/:id', requireAuth, (req, res) => {
+app.delete('/api/products/:id', requireAuth, requireRole('admin'), (req, res) => {
   const db = readDb();
   db.products = (db.products || []).filter(p => p.id !== req.params.id);
   writeDb(db);
@@ -1113,21 +1135,21 @@ app.delete('/api/products/:id', requireAuth, (req, res) => {
 });
 
 app.get('/api/tasks', requireAuth, (req, res) => res.json({ ok: true, tasks: readDb().tasks }));
-app.post('/api/tasks', requireAuth, (req, res) => {
+app.post('/api/tasks', requireAuth, requireRole('staff'), (req, res) => {
   const db = readDb();
   const task = { id: req.body.id || id('task'), title: req.body.title || 'Follow up', phone: req.body.phone || '', dueAt: req.body.dueAt || req.body.date || '', done: !!req.body.done, createdAt: now() };
   db.tasks = [task, ...db.tasks.filter(t => t.id !== task.id)];
   writeDb(db);
   res.json({ ok: true, task });
 });
-app.put('/api/tasks/:id', requireAuth, (req, res) => {
+app.put('/api/tasks/:id', requireAuth, requireRole('staff'), (req, res) => {
   const db = readDb();
   db.tasks = db.tasks.map(t => t.id === req.params.id ? { ...t, ...req.body, updatedAt: now() } : t);
   writeDb(db);
   res.json({ ok: true, tasks: db.tasks });
 });
 app.get('/api/campaigns', requireAuth, (req, res) => res.json({ ok: true, campaigns: readDb().campaigns }));
-app.post('/api/campaigns', requireAuth, async (req, res) => {
+app.post('/api/campaigns', requireAuth, requireRole('staff'), async (req, res) => {
   const db = readDb();
   const contacts = Object.values(db.contacts);
   let recipients = Array.isArray(req.body.recipients) ? req.body.recipients : [];
@@ -1149,11 +1171,11 @@ app.post('/api/campaigns', requireAuth, async (req, res) => {
   }
   res.json({ ok: true, campaign });
 });
-app.post('/api/send', requireAuth, async (req, res) => {
+app.post('/api/send', requireAuth, requireRole('staff'), async (req, res) => {
   try { res.json({ ok: true, result: await sendText(req.body.to || req.body.phone || req.body.jid, req.body.message || req.body.text) }); }
   catch (e) { res.status(409).json({ ok: false, error: e.message, connection }); }
 });
-app.post('/api/broadcast', requireAuth, async (req, res) => {
+app.post('/api/broadcast', requireAuth, requireRole('staff'), async (req, res) => {
   const recipients = Array.isArray(req.body.recipients) ? req.body.recipients : [];
   const message = String(req.body.message || '').trim();
   const delayMs = Math.max(Number(req.body.delayMs || 2500), 1500);
@@ -1166,7 +1188,7 @@ app.post('/api/broadcast', requireAuth, async (req, res) => {
   }
   res.json({ ok: true, results });
 });
-app.post('/api/reconnect', requireAuth, async (req, res) => {
+app.post('/api/reconnect', requireAuth, requireRole('admin'), async (req, res) => {
   try {
     const mode = String(req.body?.mode || 'fresh').toLowerCase();
     if (mode === 'new-qr' || mode === 'fresh' || mode === 'force') await forceNewQrSession();
@@ -1177,7 +1199,7 @@ app.post('/api/reconnect', requireAuth, async (req, res) => {
     res.status(500).json({ ok: false, error: e.message });
   }
 });
-app.post('/api/logout', requireAuth, async (req, res) => {
+app.post('/api/logout', requireAuth, requireRole('admin'), async (req, res) => {
   try {
     if (sock) {
       try { await sock.logout(); } catch (_) {}
