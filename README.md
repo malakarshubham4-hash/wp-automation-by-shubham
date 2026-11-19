@@ -1,4 +1,4 @@
-# WP Automation by Ritik
+# WP Automation by shubham
 
 A low-cost WhatsApp Automation/CRM backend designed for **Hostinger Node.js hosting**. It uses WhatsApp QR login via Baileys, so it does **not** need Docker, PostgreSQL, Redis, Meta Cloud API, or Chromium.
 
