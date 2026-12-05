@@ -10,7 +10,7 @@ let state = {
   saThemes: [],
   saEnabledThemes: {},
   saCategoryMap: {},
-  currentSection: 'overview',
+  currentSection: localStorage.getItem('bm_section') || 'overview',
   activeInboxJid: '',
   currentExtractionId: '',
   currentExtractionItems: [],
@@ -147,7 +147,7 @@ function authHeaders() {
   const h = { 'content-type': 'application/json' };
   if (state.token) h.authorization = 'Bearer ' + state.token;
   else if (state.apiKey) h['x-api-key'] = state.apiKey;
-  if (state.user?.role === 'super_admin' && state.tenantId) {
+  if ((!state.user || state.user.role === 'super_admin') && state.tenantId) {
     h['x-business-id'] = state.tenantId;
   }
   return h;
@@ -262,15 +262,28 @@ async function logoutAuth() {
   localStorage.removeItem('bm_token');
   localStorage.removeItem('bm_api_key');
   localStorage.removeItem('bm_tenant_id');
+  localStorage.removeItem('bm_section');
   state.token = '';
   state.apiKey = '';
+  state.tenantId = '';
   state.user = null;
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authShell').classList.remove('hidden');
 }
 
 async function bootAuthenticatedApp() {
-  const me = await api('/api/auth/me');
+  let me;
+  try {
+    me = await api('/api/auth/me');
+  } catch (err) {
+    if (state.tenantId) {
+      state.tenantId = '';
+      localStorage.removeItem('bm_tenant_id');
+      me = await api('/api/auth/me');
+    } else {
+      throw err;
+    }
+  }
   state.user = me.user;
   state.business = me.business;
   state.modules = me.modules || {};
@@ -298,10 +311,14 @@ async function bootAuthenticatedApp() {
 
   if (isSA) {
     await loadSuperAdminTenantPicker();
-    navigate(state.currentSection === 'superadmin' || !state.tenantId ? 'superadmin' : state.currentSection);
+    const targetSec = localStorage.getItem('bm_section') || (!state.tenantId ? 'superadmin' : state.currentSection);
+    navigate(targetSec);
   } else {
+    state.tenantId = state.business?.id || '';
+    localStorage.removeItem('bm_tenant_id');
     applyThemeTokens(state.theme, null, false);
-    navigate('overview');
+    const savedSec = localStorage.getItem('bm_section');
+    navigate(savedSec && savedSec !== 'superadmin' ? savedSec : 'overview');
   }
   loadWaBadge();
 }
@@ -332,6 +349,7 @@ async function switchTenant(id) {
 
 function navigate(section, btnEl) {
   state.currentSection = section;
+  localStorage.setItem('bm_section', section);
   document.querySelectorAll('.section-view').forEach(s => s.classList.add('hidden'));
   const target = document.getElementById('sec-' + section);
   if (target) target.classList.remove('hidden');
