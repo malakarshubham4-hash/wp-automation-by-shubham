@@ -14,9 +14,13 @@ const { generateOptionalAiReply } = require('../utils/ai');
 const { handleDentalStep, YES_WORDS, NO_WORDS } = require('./dental');
 const {
   RESTAURANT_STATES,
+  RESTAURANT_INTENTS,
+  detectRestaurantIntent,
   isMenuQuery,
   formatRestaurantMenu,
+  smartMatchMenuProduct,
   matchMenuProduct,
+  buildProductQueryReply,
   parseQuantityText,
   handleOrderStep,
   handleTableBookingStep
@@ -436,20 +440,62 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       return { status: isReturning ? 'restaurant_returning_greeting' : 'restaurant_welcome_greeting' };
     }
 
-    // 7b. Natural Menu Queries ("Menu batao", "Menu dikhao", "Kya available hai?", "Price kya hai?", "Food list bhejo")
-    if (isMenuQuery(text)) {
-      const menuReply = formatRestaurantMenu(products);
-      await sendFn(businessId, jid, menuReply, { senderType: 'bot' });
+    // 7b. Priority Intent Detection:
+    // 1) ITEM_PRICE_QUERY -> 2) ITEM_AVAILABILITY_QUERY -> 3) ITEM_INFORMATION_QUERY -> 4) GENERAL_MENU_QUERY
+    const rIntent = detectRestaurantIntent(text);
+    if (rIntent) {
+      const qRes = buildProductQueryReply({ ...rIntent, products, conv });
+
+      if (qRes.matchedItem && qRes.matchedItem.available !== false) {
+        await repo.upsertConversation(businessId, jid, {
+          answers: { ...(conv.answers || {}), lastQueriedItem: { id: qRes.matchedItem.id, name: qRes.matchedItem.name, unitPrice: Number(qRes.matchedItem.price || 0) || 0 } }
+        });
+      } else if (qRes.missingPrice) {
+        await db.query(
+          `INSERT INTO tasks (id, business_id, title, phone, due_at, done)
+           VALUES ($1,$2,$3,$4,$5,FALSE)`,
+          [
+            `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            businessId,
+            `Confirm price for "${qRes.matchedItem?.name || rIntent.subject}" asked by ${cleanPhone(jid) || jid}`,
+            cleanPhone(jid),
+            new Date().toISOString()
+          ]
+        );
+      }
+
+      await sendFn(businessId, jid, qRes.reply, { senderType: 'bot' });
       await repo.upsertContact(businessId, jid, {
         welcomedAt: contact.welcomed_at || new Date().toISOString(),
-        menuShownAt: new Date().toISOString(),
+        menuShownAt: rIntent.intent === RESTAURANT_INTENTS.GENERAL_MENU_QUERY ? new Date().toISOString() : contact.menu_shown_at,
         lastAutoReplyAt: new Date().toISOString()
       });
-      return { status: 'menu_sent' };
+      return { status: rIntent.intent.toLowerCase(), item: qRes.matchedItem?.name || null };
     }
 
-    // 7c. Direct Item Selection (e.g. "Pizza chahiye", "Paneer Pizza", "2 Paneer Pizza", "1")
-    const itemMatch = matchMenuProduct(text, products);
+    // 7c. Follow-up confirmation after asking price/availability ("Yes" / "Haan order karna hai")
+    const lastQueried = conv.answers?.lastQueriedItem;
+    if (lastQueried && (YES_WORDS.has(normalized) || /\b(order karna|ise order|book karna|order this)\b/.test(normalized))) {
+      const liveItem = products.find(p => p.id === lastQueried.id) || products.find(p => normalizeText(p.name) === normalizeText(lastQueried.name));
+      if (liveItem && liveItem.available !== false) {
+        const pendingItem = { id: liveItem.id, name: liveItem.name, unitPrice: Number(liveItem.price || 0) || 0 };
+        await repo.upsertConversation(businessId, jid, {
+          flowId: 'product_order',
+          stepIndex: 0,
+          answers: {
+            state: RESTAURANT_STATES.QUANTITY,
+            items: [],
+            pendingItem
+          },
+          awaitingConfirmation: false
+        });
+        await sendFn(businessId, jid, `Zaroor! Aap kitne *${liveItem.name}* order karna chahenge?`, { senderType: 'bot' });
+        return { status: 'item_order_started_from_query' };
+      }
+    }
+
+    // 7d. Direct Item Selection (e.g. "Pizza chahiye", "Paneer Pizza", "2 Paneer Pizza", "1")
+    const itemMatch = smartMatchMenuProduct(text, products);
     if (itemMatch.matchType === 'unavailable') {
       await sendFn(businessId, jid, `Maaf kijiye, *${itemMatch.item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`, { senderType: 'bot' });
       return { status: 'item_unavailable' };

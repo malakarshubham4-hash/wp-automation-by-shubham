@@ -7,8 +7,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "migrate:json": "node scripts/migrate-from-json.js",
-    "test": "node test/run-all-tests.js && node test/restaurant-suite.js",
-    "check": "node --check src/server.js && node --check public/app.js && node scripts/smoke-test.js && node scripts/api-smoke-test.js && node test/run-all-tests.js && node test/restaurant-suite.js"
+    "test": "node test/run-all-tests.js && node test/restaurant-suite.js && node test/menu-price-suite.js",
+    "check": "node --check src/server.js && node --check public/app.js && node scripts/smoke-test.js && node scripts/api-smoke-test.js && node test/run-all-tests.js && node test/restaurant-suite.js && node test/menu-price-suite.js"
   },
   "keywords": [
     "bot-maharaj",

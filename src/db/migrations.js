@@ -383,6 +383,12 @@ const MIGRATIONS = [
         WHERE idempotency_key IS NOT NULL AND idempotency_key <> '';
       ALTER TABLE pdf_extractions ADD COLUMN IF NOT EXISTS stored_filename TEXT NOT NULL DEFAULT '';
     `
+  },
+  {
+    id: '003_product_aliases',
+    sql: `
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS aliases JSONB NOT NULL DEFAULT '[]'::jsonb;
+    `
   }
 ];
 

@@ -34,17 +34,114 @@ const RESTAURANT_STATES = {
 
 const MAX_ITEM_QTY = 50;
 
-function isMenuQuery(text = '') {
+const RESTAURANT_INTENTS = {
+  ITEM_PRICE_QUERY: 'ITEM_PRICE_QUERY',
+  ITEM_AVAILABILITY_QUERY: 'ITEM_AVAILABILITY_QUERY',
+  ITEM_INFORMATION_QUERY: 'ITEM_INFORMATION_QUERY',
+  GENERAL_MENU_QUERY: 'GENERAL_MENU_QUERY'
+};
+
+const QUERY_STOP_WORDS = new Set([
+  'price', 'prices', 'rate', 'rates', 'cost', 'charge', 'charges', 'daam', 'dam', 'mrp',
+  'kitna', 'kitne', 'kitni', 'koto', 'kya', 'ka', 'ki', 'ke', 'ko', 'hai', 'hain', 'ho',
+  'batao', 'bataiye', 'bataye', 'dikhao', 'bhejo', 'bolun', 'boliye', 'send', 'show', 'tell', 'give',
+  'available', 'availability', 'milega', 'milegi', 'mil', 'jayega', 'stock', 'in',
+  'mein', 'me', 'main', 'andar', 'hota', 'hoti', 'hote', 'dalta', 'padta', 'ingredients',
+  'size', 'details', 'detail', 'info', 'information', 'description', 'about', 'dish', 'item',
+  'is', 'ye', 'yeh', 'woh', 'wo', 'iska', 'iski', 'iske', 'us', 'unka', 'kaunsa', 'kaisa', 'kaisi',
+  'please', 'plz', 'pls', 'ji', 'sir', 'madam', 'bhai', 'bro', 'aap', 'aapke', 'yahan', 'par',
+  'menu', 'food', 'list', 'chahiye', 'order', 'karna', 'mujhe', 'ek', 'for', 'of', 'the', 'a', 'an', 'what', 'how', 'much'
+]);
+
+function levenshtein(a = '', b = '') {
+  const s = String(a);
+  const t = String(b);
+  const m = s.length;
+  const n = t.length;
+  if (!m) return n;
+  if (!n) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[m][n];
+}
+
+function extractProductQuerySubject(text = '') {
   const clean = normalizeText(text);
-  if (!clean) return false;
+  if (!clean) return '';
+  const tokens = clean.split(' ').filter(tok => tok && !QUERY_STOP_WORDS.has(tok) && !/^\d+$/.test(tok));
+  return tokens.join(' ').trim();
+}
+
+function isGeneralMenuPhrase(clean = '') {
   const exactPhrases = [
     'menu', 'menu batao', 'menu dikhao', 'menu bhejo', 'menu list', 'food menu',
     'food list', 'food list bhejo', 'kya available hai', 'kya kya hai', 'aaj kya hai',
     'price kya hai', 'price list', 'rates', 'rate list', 'items batao', 'show menu',
-    'send menu', 'available items'
+    'send menu', 'available items', 'full menu', 'complete menu'
   ];
   if (exactPhrases.includes(clean)) return true;
-  return /\b(menu\s*(batao|dikhao|bhejo|do|send|show|list)|kya\s+available\s+hai|price\s+kya\s+hai|food\s+list)\b/.test(clean);
+  if (/^(?:please\s+)?(?:send|show|share)?\s*(?:the\s+|aapka\s+|hamara\s+)?(?:full\s+|complete\s+)?menu(?:\s+(?:batao|dikhao|bhejo|do|list|please))?$/.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Priority-ordered Restaurant Intent Detector:
+ * 1. ITEM_PRICE_QUERY
+ * 2. ITEM_AVAILABILITY_QUERY
+ * 3. ITEM_INFORMATION_QUERY
+ * 4. GENERAL_MENU_QUERY
+ */
+function detectRestaurantIntent(text = '') {
+  const clean = normalizeText(text);
+  if (!clean) return null;
+
+  const subject = extractProductQuerySubject(text);
+  const hasPronounRef = /\b(is item|ye item|yeh item|is dish|ye dish|this item|iska|iski)\b/.test(clean);
+
+  const hasPriceSignal = /\b(price|rate|rates|cost|charge|charges|kitna|kitne|kitni|koto|daam|dam|mrp)\b/.test(clean);
+  const hasAvailSignal = /\b(available|availability|milega|milegi|mil jayega|hai kya|stock)\b/.test(clean);
+  const hasInfoSignal = /\b(mein kya hota|kya hota hai|kya dalta|ingredients|size kya|details|detail|description|info|information|kaisa hota|veg hai)\b/.test(clean);
+  const hasMenuSignal = /\b(menu|food list|rate list|price list|available items|kya kya hai)\b/.test(clean);
+
+  // 1. Specific Item Price Query MUST take priority over general menu!
+  if (hasPriceSignal && (subject.length >= 2 || hasPronounRef) && !/\b(menu|rate list|price list)\b/.test(clean)) {
+    return { intent: RESTAURANT_INTENTS.ITEM_PRICE_QUERY, subject, usesContextRef: hasPronounRef && !subject };
+  }
+
+  // 2. Specific Item Availability Query
+  if (hasAvailSignal && (subject.length >= 2 || hasPronounRef) && !/\bkya available hai\b/.test(clean)) {
+    return { intent: RESTAURANT_INTENTS.ITEM_AVAILABILITY_QUERY, subject, usesContextRef: hasPronounRef && !subject };
+  }
+
+  // 3. Specific Item Information Query
+  if (hasInfoSignal && (subject.length >= 2 || hasPronounRef)) {
+    return { intent: RESTAURANT_INTENTS.ITEM_INFORMATION_QUERY, subject, usesContextRef: hasPronounRef && !subject };
+  }
+
+  // 4. General Menu Request
+  if (isGeneralMenuPhrase(clean) || (hasMenuSignal && !subject)) {
+    return { intent: RESTAURANT_INTENTS.GENERAL_MENU_QUERY, subject: '', usesContextRef: false };
+  }
+
+  return null;
+}
+
+function isMenuQuery(text = '') {
+  const detected = detectRestaurantIntent(text);
+  return detected?.intent === RESTAURANT_INTENTS.GENERAL_MENU_QUERY;
 }
 
 function formatRestaurantMenu(products = [], options = {}) {
@@ -92,73 +189,268 @@ function getOrderedAvailableProducts(products = []) {
   return (products || []).filter(p => p.available !== false);
 }
 
+function getProductNamesAndAliases(product = {}) {
+  const names = [String(product.name || '').trim()];
+  if (Array.isArray(product.aliases)) {
+    for (const a of product.aliases) {
+      if (String(a || '').trim()) names.push(String(a).trim());
+    }
+  }
+  return names.map(normalizeText).filter(Boolean);
+}
+
+function fuzzyMatchScore(query = '', candidate = '') {
+  if (!query || !candidate) return 0;
+  if (query === candidate) return 1.0;
+
+  const qTokens = query.split(' ').filter(t => t.length >= 2);
+  const cTokens = candidate.split(' ').filter(t => t.length >= 2);
+  if (!qTokens.length || !cTokens.length) return 0;
+
+  // Check if all query tokens match or fuzzy-match candidate tokens
+  let matchedTokens = 0;
+  let totalSim = 0;
+  for (const qt of qTokens) {
+    let bestTokSim = 0;
+    for (const ct of cTokens) {
+      if (ct === qt) {
+        bestTokSim = 1;
+        break;
+      }
+      if (ct.includes(qt) || qt.includes(ct)) {
+        bestTokSim = Math.max(bestTokSim, 0.88);
+        continue;
+      }
+      const dist = levenshtein(qt, ct);
+      const maxLen = Math.max(qt.length, ct.length);
+      const allowedDist = maxLen <= 4 ? 1 : 2;
+      if (dist <= allowedDist) {
+        bestTokSim = Math.max(bestTokSim, 1 - dist / maxLen);
+      }
+    }
+    if (bestTokSim >= 0.72) {
+      matchedTokens++;
+      totalSim += bestTokSim;
+    }
+  }
+
+  if (matchedTokens === qTokens.length) {
+    const coverageBonus = cTokens.length === qTokens.length ? 0.1 : 0;
+    return Math.min(0.99, (totalSim / qTokens.length) * 0.9 + coverageBonus);
+  }
+
+  // Whole-string edit distance for single-phrase minor typos
+  const fullDist = levenshtein(query, candidate);
+  const fullLen = Math.max(query.length, candidate.length);
+  const fullSim = 1 - fullDist / fullLen;
+  if (fullSim >= 0.78) return fullSim;
+
+  return 0;
+}
+
 /**
- * Matches customer text against configured restaurant products.
- * Returns { matchType: 'exact'|'unavailable'|'ambiguous'|'none', item, candidates }
+ * Smart product matching across ALL configured products (both active & inactive).
+ * Supports exact names, aliases, word-order variations ("paneer butter" vs "butter paneer"),
+ * safe fuzzy typo matching, ambiguity clarification, and inactive status detection.
  */
-function matchMenuProduct(input = '', allProducts = []) {
+function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
   const clean = normalizeText(input);
   if (!clean) return { matchType: 'none', item: null, candidates: [] };
 
-  // Strip common Hinglish filler words when matching item names
-  const stripped = clean
-    .replace(/\b(mujhe|mujhko|ek|do|teen|char|panch|please|chahiye|order|karna|hai|bhejo|dedo|de do|lagao|plate|plates|piece|pieces|pcs)\b/g, ' ')
-    .replace(/^\d+\s+/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const subject = options.subject !== undefined ? normalizeText(options.subject) : extractProductQuerySubject(clean);
+  const query = subject || clean;
+  if (!query || query.length < 2) return { matchType: 'none', item: null, candidates: [] };
 
-  const available = getOrderedAvailableProducts(allProducts);
-  const unavailable = (allProducts || []).filter(p => p.available === false);
+  const list = allProducts || [];
 
-  // 1. Numeric selection matching menu numbering (1, 2, 3...)
-  if (/^\d+$/.test(clean)) {
+  // 1. Numeric menu index (only when not a query sentence)
+  if (/^\d+$/.test(clean) && !options.disableNumeric) {
+    const available = getOrderedAvailableProducts(list);
     const idx = parseInt(clean, 10) - 1;
     if (idx >= 0 && idx < available.length) {
       return { matchType: 'exact', item: available[idx], candidates: [available[idx]] };
     }
   }
 
-  // 2. Exact match on available items
-  for (const p of available) {
-    const pn = normalizeText(p.name);
-    if (pn === clean || (stripped && pn === stripped)) {
-      return { matchType: 'exact', item: p, candidates: [p] };
+  // 2. Exact match on name or alias (prefer active if duplicate names exist)
+  const exactMatches = [];
+  for (const p of list) {
+    const forms = getProductNamesAndAliases(p);
+    if (forms.some(f => f === clean || f === query)) {
+      exactMatches.push(p);
+    }
+  }
+  if (exactMatches.length === 1) {
+    const item = exactMatches[0];
+    return { matchType: item.available === false ? 'unavailable' : 'exact', item, candidates: [item] };
+  }
+  if (exactMatches.length > 1) {
+    const activeExact = exactMatches.filter(p => p.available !== false);
+    if (activeExact.length === 1) {
+      return { matchType: 'exact', item: activeExact[0], candidates: [activeExact[0]] };
+    }
+    return { matchType: 'ambiguous', item: null, candidates: activeExact.length ? activeExact : exactMatches };
+  }
+
+  // 3. Token-subset & safe fuzzy matching across all products
+  const scored = [];
+  for (const p of list) {
+    const forms = getProductNamesAndAliases(p);
+    let bestScore = 0;
+    for (const f of forms) {
+      bestScore = Math.max(bestScore, fuzzyMatchScore(query, f));
+    }
+    if (bestScore >= 0.72) {
+      scored.push({ product: p, score: bestScore });
     }
   }
 
-  // 3. Check unavailable items before fuzzy match
-  for (const p of unavailable) {
-    const pn = normalizeText(p.name);
-    if (pn === clean || (stripped && (pn === stripped || pn.includes(stripped) || stripped.includes(pn)))) {
-      return { matchType: 'unavailable', item: p, candidates: [p] };
-    }
+  if (!scored.length) {
+    return { matchType: 'none', item: null, candidates: [] };
   }
 
-  // 4. Token / substring match on available items
-  const query = stripped || clean;
-  if (query.length < 2) return { matchType: 'none', item: null, candidates: [] };
+  scored.sort((a, b) => b.score - a.score);
+  const topScore = scored[0].score;
+  // Keep close candidates within 0.08 of top score to detect genuine ambiguity safely
+  const close = scored.filter(s => topScore - s.score <= 0.08 && s.score >= 0.72);
 
-  const qTokens = query.split(' ').filter(t => t.length >= 2);
-  const candidates = [];
-  for (const p of available) {
-    const pn = normalizeText(p.name);
-    if (pn.includes(query) || query.includes(pn)) {
-      candidates.push(p);
-      continue;
-    }
-    if (qTokens.length && qTokens.every(tok => pn.includes(tok))) {
-      candidates.push(p);
-    }
+  if (close.length === 1) {
+    const item = close[0].product;
+    return {
+      matchType: item.available === false ? 'unavailable' : 'exact',
+      item,
+      candidates: [item]
+    };
   }
 
-  if (candidates.length === 1) {
-    return { matchType: 'exact', item: candidates[0], candidates };
-  }
-  if (candidates.length > 1) {
-    return { matchType: 'ambiguous', item: null, candidates };
+  // If multiple candidates match, NEVER pick an uncertain item automatically!
+  const activeClose = close.map(c => c.product).filter(p => p.available !== false);
+  const allClose = close.map(c => c.product);
+  if (allClose.length > 1) {
+    // Only if literally every candidate is identical except unavailable ones and 1 active exists? No, distinct names -> ambiguous
+    return { matchType: 'ambiguous', item: null, candidates: activeClose.length > 1 ? activeClose : allClose };
   }
 
   return { matchType: 'none', item: null, candidates: [] };
+}
+
+/**
+ * Backward-compatible wrapper used by order item selection
+ */
+function matchMenuProduct(input = '', allProducts = []) {
+  return smartMatchMenuProduct(input, allProducts);
+}
+
+function hasValidPrice(item = {}) {
+  const raw = String(item?.price ?? '').trim();
+  if (!raw) return false;
+  const num = Number(raw);
+  return !Number.isNaN(num) && num > 0;
+}
+
+function buildProductQueryReply({ intent, subject, usesContextRef, products = [], conv = null }) {
+  if (intent === RESTAURANT_INTENTS.GENERAL_MENU_QUERY) {
+    return { reply: formatRestaurantMenu(products), matchedItem: null, intent };
+  }
+
+  let effectiveSubject = subject;
+  if (usesContextRef && conv?.answers?.lastQueriedItem?.name) {
+    effectiveSubject = conv.answers.lastQueriedItem.name;
+  } else if (usesContextRef && conv?.answers?.pendingItem?.name) {
+    effectiveSubject = conv.answers.pendingItem.name;
+  }
+
+  const matched = effectiveSubject
+    ? smartMatchMenuProduct(effectiveSubject, products, { subject: effectiveSubject, disableNumeric: true })
+    : { matchType: 'none', item: null, candidates: [] };
+
+  if (matched.matchType === 'ambiguous') {
+    const list = matched.candidates
+      .slice(0, 8)
+      .map((c, i) => `${i + 1}. ${c.name}${hasValidPrice(c) ? ` – ₹${c.price}` : ''}`)
+      .join('\n');
+    return {
+      reply: `Aap inmein se kis item ke baare mein pooch rahe hain?\n\n${list}\n\nKripya exact item ka naam batayein. 😊`,
+      matchedItem: null,
+      intent,
+      ambiguous: true
+    };
+  }
+
+  if (matched.matchType === 'none' || !matched.item) {
+    return {
+      reply: 'Sorry! 😊 Mujhe hamare current menu mein ye item nahi mila.\n\nKya aap kisi doosre item ka naam batayenge?',
+      matchedItem: null,
+      intent,
+      notFound: true
+    };
+  }
+
+  const item = matched.item;
+  const isAvailable = item.available !== false;
+
+  if (intent === RESTAURANT_INTENTS.ITEM_AVAILABILITY_QUERY) {
+    if (!isAvailable) {
+      return {
+        reply: `Maaf kijiye, *${item.name}* abhi available nahi hai. Kya aap koi aur item dekhna chahenge?`,
+        matchedItem: item,
+        intent
+      };
+    }
+    const priceBit = hasValidPrice(item) ? ` (Price: ₹${item.price})` : '';
+    return {
+      reply: `Ji haan! 😊 *${item.name}* abhi available hai${priceBit}.\n\nKya aap ise order karna chahenge?`,
+      matchedItem: item,
+      intent
+    };
+  }
+
+  if (intent === RESTAURANT_INTENTS.ITEM_PRICE_QUERY) {
+    if (!isAvailable) {
+      return {
+        reply: `Maaf kijiye, *${item.name}* abhi available nahi hai${hasValidPrice(item) ? ` (regular price ₹${item.price})` : ''}. Kya aap koi aur available item dekhna chahenge?`,
+        matchedItem: item,
+        intent
+      };
+    }
+    if (!hasValidPrice(item)) {
+      return {
+        reply: 'Is item ka price abhi confirm nahi hai. Main aapki query restaurant staff ko bhej sakta hoon.',
+        matchedItem: item,
+        intent,
+        missingPrice: true
+      };
+    }
+    return {
+      reply: `Ji bilkul! 😊\n\n${item.name} ka price ₹${item.price} hai.\n\nKya aap ise order karna chahenge?`,
+      matchedItem: item,
+      intent
+    };
+  }
+
+  if (intent === RESTAURANT_INTENTS.ITEM_INFORMATION_QUERY) {
+    const details = [];
+    if (item.category) details.push(`Category: ${item.category}`);
+    if (item.veg_type && item.veg_type !== 'unknown') {
+      details.push(`Type: ${item.veg_type === 'veg' ? 'Veg' : 'Non-Veg'}`);
+    }
+    if (item.description) details.push(`Details: ${item.description}`);
+    if (item.special_offer) details.push(`Offer: ${item.special_offer}`);
+    details.push(`Availability: ${isAvailable ? 'Available' : 'Currently Unavailable'}`);
+    if (hasValidPrice(item)) details.push(`Price: ₹${item.price}`);
+
+    const infoBody = details.join('\n');
+    const missingDescNote = !item.description
+      ? '\n\n(Is dish ki extra ingredient/size details abhi menu mein saved nahi hain — zaroorat ho to hamare staff se pooch sakte hain.)'
+      : '';
+    return {
+      reply: `Ji bilkul! 😊 *${item.name}* ki details:\n\n${infoBody}${missingDescNote}`,
+      matchedItem: item,
+      intent
+    };
+  }
+
+  return { reply: formatRestaurantMenu(products), matchedItem: null, intent };
 }
 
 function parseQuantityText(input = '') {
@@ -338,9 +630,14 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
   const state = answers.state || (conv.awaiting_confirmation ? RESTAURANT_STATES.CUSTOMER_CONFIRMATION : RESTAURANT_STATES.CUSTOMER_NAME);
   const normalized = normalizeText(text);
 
-  // Mid-flow Menu Request without corrupting current order state!
-  if (isMenuQuery(text)) {
-    const menuMsg = formatRestaurantMenu(products);
+  // Mid-flow Item Price / Availability / Info / General Menu Request without corrupting current order state!
+  const midIntent = detectRestaurantIntent(text);
+  if (midIntent) {
+    const qRes = buildProductQueryReply({ ...midIntent, products, conv });
+    if (qRes.matchedItem) {
+      answers.lastQueriedItem = { id: qRes.matchedItem.id, name: qRes.matchedItem.name };
+      await repo.upsertConversation(businessId, jid, { answers });
+    }
     const resumeHint = state === RESTAURANT_STATES.CUSTOMER_NAME
       ? '\n\n(Order ke liye apna naam batayiye)'
       : state === RESTAURANT_STATES.DELIVERY_ADDRESS
@@ -348,7 +645,7 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
         : state === RESTAURANT_STATES.CONTACT_NUMBER
           ? '\n\n(Aap apna 10-digit mobile number bhi share kar sakte hain)'
           : '';
-    return { handled: true, reply: `${menuMsg}${resumeHint}` };
+    return { handled: true, reply: `${qRes.reply}${resumeHint}` };
   }
 
   // Controlled field correction commands
@@ -755,9 +1052,14 @@ async function handleTableBookingStep({ businessId, jid, text, conv, contact, se
 
 module.exports = {
   RESTAURANT_STATES,
+  RESTAURANT_INTENTS,
+  detectRestaurantIntent,
+  extractProductQuerySubject,
   isMenuQuery,
   formatRestaurantMenu,
+  smartMatchMenuProduct,
   matchMenuProduct,
+  buildProductQueryReply,
   parseQuantityText,
   parseDeliveryMode,
   validateDeliveryAddress,

@@ -36,22 +36,28 @@ router.post('/products', requireAuth, requireRole('business_admin'), async (req,
     : 'unknown';
   const specialOffer = String(req.body?.specialOffer || req.body?.special_offer || '').trim();
   const available = req.body?.available !== false;
+  const rawAliases = req.body?.aliases;
+  const aliases = Array.isArray(rawAliases)
+    ? rawAliases.map(a => String(a).trim()).filter(Boolean)
+    : typeof rawAliases === 'string'
+      ? rawAliases.split(',').map(a => a.trim()).filter(Boolean)
+      : [];
 
   const existing = await db.query('SELECT id FROM products WHERE id = $1 AND business_id = $2', [id, req.tenantId]);
   let product;
   if (existing.rows.length) {
     const upd = await db.query(
       `UPDATE products SET name=$3, description=$4, price=$5, category=$6, image_url=$7,
-       veg_type=$8, special_offer=$9, available=$10, updated_at=NOW()
+       veg_type=$8, special_offer=$9, available=$10, aliases=$11::jsonb, updated_at=NOW()
        WHERE id=$1 AND business_id=$2 RETURNING *`,
-      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available]
+      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available, JSON.stringify(aliases)]
     );
     product = upd.rows[0];
   } else {
     const ins = await db.query(
-      `INSERT INTO products (id, business_id, name, description, price, category, image_url, veg_type, special_offer, available)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available]
+      `INSERT INTO products (id, business_id, name, description, price, category, image_url, veg_type, special_offer, available, aliases)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *`,
+      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available, JSON.stringify(aliases)]
     );
     product = ins.rows[0];
   }
