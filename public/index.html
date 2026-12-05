@@ -9,7 +9,7 @@
   </style>
 </head>
 <body>
-<header><div class="wrap"><h1>WP AUTOMATION 🛠️</h1><p>WhatsApp-first CRM on Hostinger: capture leads, organize conversations, automate replies, follow up, and run campaigns.</p></div></header>
+<header><div class="wrap"><h1>WP AUTOMATION 🛠️</h1><p>WhatsApp-first CRM by Shubham: capture leads, organize conversations, automate replies, follow up, and run campaigns.</p></div></header>
 <main class="wrap">
   <div class="tabs"><button class="active" onclick="tab('overview',this)">Overview</button><button onclick="tab('leads',this)">Leads</button><button onclick="tab('pipeline',this)">Pipeline</button><button onclick="tab('bookings',this)">Bookings</button><button onclick="tab('campaigns',this)">Campaigns</button><button onclick="tab('templates',this)">Templates</button><button onclick="tab('flows',this)">Flows</button><button onclick="tab('settings',this)">Settings</button><button onclick="location.href='/docs.html'">Docs</button></div>
 
@@ -43,7 +43,10 @@
   <section id="flows" class="page hidden"><div class="card"><h2>Professional Conversation Flows</h2><p>These flows collect details step-by-step like a SaaS automation bot. Example: customer says 'book hotel' → bot asks name, date, time, guests, phone → saves lead.</p><div id="flowsList" class="list"></div><pre id="optionsOut"></pre></div></section>
 
   <section id="settings" class="page grid hidden">
-    <div class="card span6"><h2>Quick Setup (No Coding)</h2><p>For normal users: set business name + bot name and click one button.</p><input id="qsBusinessName" placeholder="Business Name"><input id="qsBotName" placeholder="Bot Name, e.g. Medical Assistant Bot"><select id="qsType"><option value="restaurant">Restaurant</option><option value="doctor">Doctor/Clinic</option><option value="tutor">Tutor</option><option value="salon">Salon</option><option value="realestate">Real Estate</option><option value="ecommerce">Ecommerce</option><option value="freelancer" selected>Freelancer/Service</option></select><button onclick="quickSetup()">Use Recommended Setup</button><pre id="qsOut"></pre></div><div class="card span6"><h2>Bot Identity (for normal users)</h2><p>Set bot name and intro style. This is what customers see in auto replies.</p><input id="botName" placeholder="e.g. Medical Assistant Bot"><label><input id="botIntroEnabled" type="checkbox" checked> Add bot intro in replies</label><input id="introText" placeholder="Optional custom intro, e.g. Hi, this is CareBot."><select id="botTone"><option value="professional">Professional</option><option value="friendly">Friendly</option><option value="formal">Formal</option></select><button onclick="saveBotSettings()">Save Bot Identity</button><pre id="botOut"></pre><hr><h3>Timezone & Slot Planner</h3><select id="slotPreset"><option value="custom">Custom</option><option value="clinic">Clinic Standard</option><option value="restaurant">Restaurant Standard</option><option value="salon">Salon Standard</option><option value="tutor">Tutor Standard</option></select><button onclick="applySlotPreset()">Apply Slot Preset</button><label><input id="slotsEnabled" type="checkbox" checked> Enable slot validation</label><input id="timezone" placeholder="Timezone e.g. Asia/Kolkata"><textarea id="availableSlotsWeekday" placeholder="Weekday slots, one per line"></textarea><textarea id="availableSlotsWeekend" placeholder="Weekend slots, one per line"></textarea><button onclick="saveSlots()">Save Slots</button><pre id="slotOut"></pre></div>
+    <div class="card span6"><h2>Quick Setup (No Coding)</h2><p>For normal users: set business name + bot name and click one button.</p><input id="qsBusinessName" placeholder="Business Name"><input id="qsBotName" placeholder="Bot Name, e.g. Medical Assistant Bot">
+      <input id="qsBusinessAddress" placeholder="Full Business Address">
+<input id="qsGoogleMapsLink" type="url" placeholder="Google Maps Link"><button type="button" onclick="saveBusinessProfile()">Save Business Profile</button>
+<pre id="businessProfileOut"></pre><select id="qsType"><option value="restaurant">Restaurant</option><option value="doctor">Doctor/Clinic</option><option value="tutor">Tutor</option><option value="salon">Salon</option><option value="realestate">Real Estate</option><option value="ecommerce">Ecommerce</option><option value="freelancer" selected>Freelancer/Service</option></select><button onclick="quickSetup()">Use Recommended Setup</button><pre id="qsOut"></pre></div><div class="card span6"><h2>Bot Identity (for normal users)</h2><p>Set bot name and intro style. This is what customers see in auto replies.</p><input id="botName" placeholder="e.g. Medical Assistant Bot"><label><input id="botIntroEnabled" type="checkbox" checked> Add bot intro in replies</label><input id="introText" placeholder="Optional custom intro, e.g. Hi, this is CareBot."><select id="botTone"><option value="professional">Professional</option><option value="friendly">Friendly</option><option value="formal">Formal</option></select><button onclick="saveBotSettings()">Save Bot Identity</button><pre id="botOut"></pre><hr><h3>Timezone & Slot Planner</h3><select id="slotPreset"><option value="custom">Custom</option><option value="clinic">Clinic Standard</option><option value="restaurant">Restaurant Standard</option><option value="salon">Salon Standard</option><option value="tutor">Tutor Standard</option></select><button onclick="applySlotPreset()">Apply Slot Preset</button><label><input id="slotsEnabled" type="checkbox" checked> Enable slot validation</label><input id="timezone" placeholder="Timezone e.g. Asia/Kolkata"><textarea id="availableSlotsWeekday" placeholder="Weekday slots, one per line"></textarea><textarea id="availableSlotsWeekend" placeholder="Weekend slots, one per line"></textarea><button onclick="saveSlots()">Save Slots</button><pre id="slotOut"></pre></div>
     <div class="card span6"><h2>Business Preset</h2><p>Choose business type. It will auto-load useful replies, templates, tags and customer flow.</p><select id="presetSelect"></select><label><input id="keepExistingPreset" type="checkbox" checked> Keep existing templates/replies</label><br><button onclick="applyPreset()">Apply Business Preset</button><pre id="presetOut"></pre></div>
     <div class="card span6"><h2>Google Sheets Auto-Sync Link</h2><p>Simple method for users: click generate, copy the formula, paste it into Google Sheets cell A1. It automatically creates columns and keeps pulling latest CRM data.</p><button onclick="loadSheetLinks()">Generate Google Sheet Formula</button><pre id="sheetLinksOut"></pre></div><div class="card span6"><h2>Advanced Integrations</h2><p>Optional: paste Google Sheets Apps Script / Zapier / Make webhook URL. New messages and contact updates will be posted there.</p><input id="googleSheetsWebhook" placeholder="Google Sheets webhook"><input id="zapierWebhook" placeholder="Zapier webhook"><input id="makeWebhook" placeholder="Make webhook"><button onclick="saveIntegrations()">Save Integrations</button><pre id="intOut"></pre></div>
     <div class="card span6"><h2>Restaurant Menu Items</h2><p>For restaurant preset: add food items here. Customer gets this list automatically when they reply MENU.</p><input id="productName" placeholder="Item name"><input id="productPrice" placeholder="Price (e.g. 249)"><input id="productCategory" placeholder="Category (e.g. Main Course)"><button onclick="saveProduct()">Add / Update Item</button><div id="products" class="list"></div></div>
@@ -85,13 +88,49 @@ async function loadCampaigns(){try{const {campaigns}=await api('/api/campaigns')
 async function quickSetup(){
   try{
     qsOut.textContent='Applying...';
-    const body={businessName:qsBusinessName.value,botName:qsBotName.value,businessType:qsType.value,introText:'Hi, welcome to {{botName}}.'};
+    
+const body = {
+  businessName: qsBusinessName.value,
+  botName: qsBotName.value,
+  businessType: qsType.value,
+  businessAddress: qsBusinessAddress.value,
+  googleMapsLink: qsGoogleMapsLink.value,
+  introText: 'Hi, welcome to {{botName}}.'
+};
+
     qsOut.textContent=JSON.stringify(await api('/api/quick-setup',{method:'POST',body:JSON.stringify(body)}),null,2);
     await loadAll();
   }catch(e){qsOut.textContent=e.message}
 }
 
-async function loadBotSettings(){try{const r=await api('/api/settings');botName.value=r.settings.botName||'Assistant Bot';botIntroEnabled.checked=r.settings.botIntroEnabled!==false;botTone.value=r.settings.tone||'professional';introText.value=r.settings.introText||'';slotsEnabled.checked=r.settings.slotsEnabled!==false;timezone.value=r.settings.timezone||'Asia/Kolkata';availableSlotsWeekday.value=(r.settings.availableSlotsWeekday||r.settings.availableSlots||[]).join('\n');availableSlotsWeekend.value=(r.settings.availableSlotsWeekend||[]).join('\n')}catch(e){}}
+async function saveBusinessProfile() {
+  const output = document.getElementById('businessProfileOut');
+
+  try {
+    output.textContent = 'Saving...';
+
+    const result = await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        businessAddress: document.getElementById('qsBusinessAddress').value.trim(),
+        googleMapsLink: document.getElementById('qsGoogleMapsLink').value.trim()
+      })
+    });
+
+    output.textContent = result.ok
+      ? 'Business Profile saved successfully!'
+      : 'Unable to save Business Profile.';
+  } catch (error) {
+    output.textContent = error.message;
+  }
+}
+
+async function loadBotSettings(){try{
+  const r=await api('/api/settings');
+  qsBusinessAddress.value = r.settings.businessAddress || '';
+qsGoogleMapsLink.value = r.settings.googleMapsLink || '';
+  botName.value=r.settings.botName||'Assistant Bot';
+  botIntroEnabled.checked=r.settings.botIntroEnabled!==false;botTone.value=r.settings.tone||'professional';introText.value=r.settings.introText||'';slotsEnabled.checked=r.settings.slotsEnabled!==false;timezone.value=r.settings.timezone||'Asia/Kolkata';availableSlotsWeekday.value=(r.settings.availableSlotsWeekday||r.settings.availableSlots||[]).join('\n');availableSlotsWeekend.value=(r.settings.availableSlotsWeekend||[]).join('\n')}catch(e){}}
 
 
 function applySlotPreset(){

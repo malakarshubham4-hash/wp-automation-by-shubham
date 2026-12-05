@@ -316,22 +316,157 @@ function fillTemplate(text, data = {}) {
 }
 
 
-function parseDateText(input = '') {
-  const t = String(input).trim();
-  const dmy = t.match(/^([0-2]?\d|3[01])[\/-]([0]?\d|1[0-2])[\/-]((?:20)?\d\d)$/);
-  if (dmy) {
-    let day = parseInt(dmy[1],10), mon = parseInt(dmy[2],10), year = parseInt(dmy[3],10); if (year < 100) year += 2000;
-    const dt = new Date(year, mon-1, day);
-    if (dt.getFullYear()===year && dt.getMonth()===mon-1 && dt.getDate()===day) return `${year}-${String(mon).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-  }
-  const ymd = t.match(/^((?:20)?\d\d)[\/-]([0]?\d|1[0-2])[\/-]([0-2]?\d|3[01])$/);
-  if (ymd) {
-    let year = parseInt(ymd[1],10), mon = parseInt(ymd[2],10), day = parseInt(ymd[3],10); if (year < 100) year += 2000;
-    const dt = new Date(year, mon-1, day);
-    if (dt.getFullYear()===year && dt.getMonth()===mon-1 && dt.getDate()===day) return `${year}-${String(mon).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-  }
-  return null;
+
+function clinicTodayISO(timeZone = 'Asia/Kolkata') {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+
+  const get = type => parts.find(p => p.type === type)?.value;
+
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
+
+function makeDateISO(year, month, day) {
+  const dt = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) return null;
+
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseDateText(input = '') {
+  const t = String(input)
+    .trim()
+    .toLowerCase()
+    .replace(/[,]/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  const today = clinicTodayISO();
+  const [yearNow, monthNow, dayNow] = today.split('-').map(Number);
+
+  const monthNames = {
+    jan: 1, january: 1,
+    feb: 2, february: 2,
+    mar: 3, march: 3,
+    apr: 4, april: 4,
+    may: 5,
+    jun: 6, june: 6,
+    jul: 7, july: 7,
+    aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10,
+    nov: 11, november: 11,
+    dec: 12, december: 12
+  };
+
+  let candidate = null;
+
+  // Tomorrow / Kal
+ if (['parso', 'purso', 'porshu', 'parshu', 'day after tomorrow'].includes(t)) {
+  const dt = new Date(Date.UTC(yearNow, monthNow - 1, dayNow + 2));
+  candidate = dt.toISOString().slice(0, 10);
+} else if (['kal', 'kl', 'kalke', 'tomorrow'].includes(t)) {
+    const dt = new Date(Date.UTC(yearNow, monthNow - 1, dayNow + 1));
+    candidate = dt.toISOString().slice(0, 10);
+  }
+
+  // Today / Aaj
+  else if (['aaj', 'today'].includes(t)) {
+    candidate = today;
+  }
+
+  // Next Monday / Agle Monday
+  else {
+    const weekdayMatch = t.match(
+      
+/^(?:(?:agle|aagle|agla|agli|next|this|coming|is|on|mujhe|mujhko|i want)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:\s+(?:ko|on|chahiye|please|par|appointment))*[?.!]*$/
+
+    );
+
+    if (weekdayMatch) {
+      const weekdays = {
+        sunday: 0, monday: 1, tuesday: 2,
+        wednesday: 3, thursday: 4,
+        friday: 5, saturday: 6
+      };
+
+      const dt = new Date(Date.UTC(yearNow, monthNow - 1, dayNow));
+      let offset = (weekdays[weekdayMatch[1]] - dt.getUTCDay() + 7) % 7;
+
+      if (offset === 0) offset = 7;
+
+      dt.setUTCDate(dt.getUTCDate() + offset);
+      candidate = dt.toISOString().slice(0, 10);
+    }
+  }
+
+  // 5 tarik / 5 tarikh: current month
+  if (!candidate) {
+    const m = t.match(/^(\d{1,2})\s*(?:tarik|tarikh)$/);
+
+    if (m) {
+      candidate = makeDateISO(yearNow, monthNow, Number(m[1]));
+    }
+  }
+
+  // 5 November / 5 Nov
+  if (!candidate) {
+    const months = Object.keys(monthNames)
+      .sort((a, b) => b.length - a.length)
+      .join('|');
+
+    const m = t.match(
+      new RegExp(`^(\\d{1,2})\\s+(${months})(?:\\s+(\\d{4}))?$`)
+    );
+
+    if (m) {
+      const year = m[3] ? Number(m[3]) : yearNow;
+      candidate = makeDateISO(year, monthNames[m[2]], Number(m[1]));
+    }
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  if (!candidate) {
+    const dmy = t.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+
+    if (dmy) {
+      candidate = makeDateISO(
+        Number(dmy[3]),
+        Number(dmy[2]),
+        Number(dmy[1])
+      );
+    }
+  }
+
+  // YYYY-MM-DD
+  if (!candidate) {
+    const ymd = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+
+    if (ymd) {
+      candidate = makeDateISO(
+        Number(ymd[1]),
+        Number(ymd[2]),
+        Number(ymd[3])
+      );
+    }
+  }
+
+  // Reject invalid or past dates
+  if (!candidate || candidate < today) {
+    return null;
+  }
+
+  return candidate;
+}
+
 function parsePhoneText(input='') {
   const digits = String(input).replace(/\D/g,'');
   if (digits.length < 8 || digits.length > 15) return null;
@@ -339,18 +474,119 @@ function parsePhoneText(input='') {
 }
 
 function parseTimeText(input = '') {
-  const t = String(input).trim().toLowerCase();
-  const m12 = t.match(/(1[0-2]|0?[1-9])(?::([0-5][0-9]))?\s*(am|pm)/);
-  if (m12) {
-    let h = parseInt(m12[1],10); const mm = m12[2] || '00'; const ap = m12[3];
-    if (ap === 'pm' && h !== 12) h += 12;
-    if (ap === 'am' && h === 12) h = 0;
-    return `${String(h).padStart(2,'0')}:${mm}`;
+  const t = String(input || '').trim().toLowerCase();
+  if (!t) return null;
+
+  const hasMorning = /\b(subah|subha|subhah|savera|savere|sawere|morning)\b/.test(t);
+  const hasAfternoon = /\b(dopahar|dupehar|dupar|afternoon|noon)\b/.test(t);
+  const hasEvening = /\b(shaam|sham|saam|evening)\b/.test(t);
+  const hasNight = /\b(raat|rat|night)\b/.test(t);
+
+  const periodCount = [hasMorning, hasAfternoon, hasEvening, hasNight]
+    .filter(Boolean).length;
+
+  if (periodCount > 1) return null;
+function parseAppointmentDateTime(input = '') {
+  const raw = String(input || '').trim().toLowerCase();
+
+  if (!raw) {
+    return {
+      date: null,
+      time: null,
+      hasClock: false,
+      ambiguousTime: false,
+      period: null
+    };
   }
-  const m24 = t.match(/([01]?\d|2[0-3]):([0-5]\d)/);
-  if (m24) return `${String(parseInt(m24[1],10)).padStart(2,'0')}:${m24[2]}`;
-  return null;
+
+  const dateWords =
+    /\b(?:day after tomorrow|tomorrow|today|aaj|kalke|kal|kl|parso|purso|porshu|parshu|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|agle|aagle|agla|agli|this|coming)\b/g;
+
+  const monthWords =
+    'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+
+  const timeText = raw
+    .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ')
+    .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, ' ')
+    .replace(new RegExp(`\\b\\d{1,2}\\s+(?:${monthWords})(?:\\s+\\d{4})?\\b`, 'g'), ' ')
+    .replace(dateWords, ' ')
+    .replace(/\bko\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const morning = /\b(subah|subha|subhah|savera|savere|sawere|morning)\b/.test(raw);
+  const afternoon = /\b(dopahar|dupehar|dupar|afternoon|noon)\b/.test(raw);
+  const evening = /\b(shaam|sham|saam|evening|raat|rat|night)\b/.test(raw);
+
+  const period = morning ? 'morning'
+    : afternoon ? 'afternoon'
+    : evening ? 'evening'
+    : null;
+
+  const hasClock =
+    /\b\d{1,2}(?::\d{2})?\s*(?:am|pm|baje|bajey|baj|bajta|bajti|o'clock)\b/.test(timeText) ||
+    /\b(?:at|subah|subha|morning|shaam|sham|evening|dopahar|afternoon|raat|night)\s+\d{1,2}(?::\d{2})?\b/.test(timeText) ||
+    /\b\d{1,2}:\d{2}\b/.test(timeText);
+
+  const time = hasClock ? parseTimeText(timeText) : null;
+
+  let dateText = raw
+    .replace(/\b(?:subah|subha|subhah|savera|savere|sawere|morning|dopahar|dupehar|dupar|afternoon|noon|shaam|sham|saam|evening|raat|rat|night)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\b/g, ' ')
+    .replace(/\bat\s+\d{1,2}(?::\d{2})?\b/g, ' ')
+    .replace(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm|baje|bajey|baj|bajta|bajti|o'clock)\b/g, ' ')
+    .replace(/\b(subah|subha|subhah|savera|savere|sawere|morning|dopahar|dupehar|dupar|afternoon|noon|shaam|sham|saam|evening|raat|rat|night)\b/g, ' ')
+    .replace(/\b(at|ko|chahiye|please|mujhe|mujhko|appointment)\b/g, ' ')
+    .replace(/[,.!?]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    date: parseDateText(dateText),
+    time,
+    hasClock,
+    ambiguousTime: hasClock && !time,
+    period
+  };
 }
+  const m = t.match(/\b(\d{1,2})(?:(?::|\.)(\d{1,2}))?\s*(am|pm)?\b/);
+
+  if (!m) return null;
+
+  let hour = Number(m[1]);
+  const minute = m[2] === undefined ? 0 : Number(m[2]);
+  const ap = m[3];
+
+  if (minute > 59) return null;
+
+  if (ap) {
+    if (hour < 1 || hour > 12) return null;
+
+    if (ap === 'pm' && hour !== 12) hour += 12;
+    if (ap === 'am' && hour === 12) hour = 0;
+
+  } else if (hasMorning) {
+    if (hour === 12) hour = 0;
+    else if (hour > 11) return null;
+
+  } else if (hasAfternoon || hasEvening || hasNight) {
+    if (hour >= 1 && hour <= 11) hour += 12;
+    if (hasNight && hour === 12) hour = 0;
+
+  } else {
+    if (hour > 23) return null;
+
+    const hasBaje = /\b(baje|bajey|baj|bajta|bajti|o'clock)\b/.test(t);
+    const hasSeparator = /\d{1,2}[:.]\d{2}/.test(t);
+
+    // "5 baje" is ambiguous without AM/PM.
+    if (hasBaje && hour >= 1 && hour <= 12) return null;
+
+    if (!hasSeparator && hour >= 1 && hour <= 12) return null;
+  }
+
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 function normalizeSlot(slot='') {
   const p = parseTimeText(slot);
   return p || String(slot).trim().toLowerCase();
@@ -373,9 +609,92 @@ function todaySlots(settings) {
 }
 
 
+const inboundChatQueues = new Map();
+
+function queueChatMessage(jid, task) {
+  const previous = inboundChatQueues.get(jid) || Promise.resolve();
+
+  const current = previous
+    .catch(() => {})
+    .then(task);
+
+  inboundChatQueues.set(jid, current);
+
+  current.finally(() => {
+    if (inboundChatQueues.get(jid) === current) {
+      inboundChatQueues.delete(jid);
+    }
+  }).catch(() => {});
+
+  return current;
+}
+
 async function handleConversationFlow(jid, text) {
   const db = readDb();
   const active = db.conversations[jid];
+
+  // Allow location questions during an active booking without losing progress
+  if (active) {
+    const activeLocationKeywords = [
+      'location', 'google maps', 'google map', 'maps link', 'map link',
+      'address', 'directions', 'where are you', 'where is your',
+      'how to reach', 'share your location',
+      'kahan', 'kaha', 'kidhar', 'clinic kahan hai',
+      'address bhejo', 'location bhejo', 'map bhejo',
+      'rasta batao', 'kaise pahunchna hai',
+      'kothay', 'apnader clinic kothay', 'thikana',
+      'location pathan', 'map pathan', 'kibhabe jabo'
+    ];
+
+    const activeLocationText = normalizeText(text);
+
+    const isLocationQuestion = activeLocationKeywords.some(keyword =>
+      activeLocationText.includes(normalizeText(keyword))
+    );
+
+    if (isLocationQuestion) {
+      const activeContact = db.contacts?.[jid] || {};
+      const activeLanguage = activeContact.preferredLanguage || 'english';
+
+      const address = String(db.settings?.businessAddress || '').trim();
+      const mapsLink = String(db.settings?.googleMapsLink || '').trim();
+      const businessName = String(db.settings?.businessName || 'our business').trim();
+
+      let locationReply;
+
+      if (!address && !mapsLink) {
+        locationReply = activeLanguage === 'benglish'
+          ? 'Dukkho, amader business-er thikana ekhono set kora hoyni.'
+          : activeLanguage === 'hinglish'
+            ? 'Sorry, business ka address abhi set nahi hai.'
+            : 'Sorry, the business location is not configured yet.';
+      } else {
+        const locationParts = [];
+
+        if (address) {
+          const label = activeLanguage === 'benglish'
+            ? `${businessName}-er thikana:`
+            : activeLanguage === 'hinglish'
+              ? `${businessName} ka address:`
+              : `${businessName} address:`;
+
+          locationParts.push(`${label} ${address}`);
+        }
+
+        if (mapsLink) {
+          locationParts.push(`Google Maps: ${mapsLink}`);
+        }
+
+        locationReply = locationParts.join('\n');
+      }
+
+      await sendText(jid, applyBotIntro(locationReply, activeContact));
+
+      // Do not delete or reset the active booking conversation.
+      return true;
+    }
+  }
+
   const switchFlow = detectFlow(text);
   if (active && switchFlow && switchFlow !== active.flowId) {
     const explicitSwitch = isExplicitFlowSwitch(text) || !!mapNumericChoice(text);
@@ -421,21 +740,239 @@ async function handleConversationFlow(jid, text) {
         return true;
       }
       active.answers[step.key] = matched;
-    } else if (step.key === 'date') {
-      const d = parseDateText(text);
-      if (!d) {
-        await sendText(jid, 'Please enter a valid date in DD/MM/YYYY format, e.g. 25/05/2026.');
-        return true;
-      }
-      active.answers[step.key] = d;
-    } else if (step.key === 'phone') {
+    
+} else if (step.key === 'date') {
+  const lang = db.contacts?.[jid]?.preferredLanguage || 'english';
+  const answer = normalizeText(text);
+
+  const yesWords = [
+    'yes', 'y', 'haan', 'han', 'ha', 'ji',
+    'sahi', 'correct', 'theek', 'thik', 'theek hai',
+    'thik hai', 'ekdom'
+  ];
+
+  const noWords = [
+    'no', 'n', 'nahi', 'nahin', 'na',
+    'wrong', 'galat', 'bhul', 'vul'
+  ];
+
+  const pendingDate = active.answers.pendingDate;
+
+  if (pendingDate) {
+    if (yesWords.includes(answer)) {
+      active.answers.date = pendingDate;
+      delete active.answers.pendingDate;
+    } else if (noWords.includes(answer)) {
+      delete active.answers.pendingDate;
+      db.conversations[jid] = active;
+      writeDb(db);
+
+      const retry = {
+        hinglish: 'Theek hai. Aap kis date par appointment chahte hain?',
+        benglish: 'Thik ache. Apni kon date-e appointment chan?',
+        english: 'Okay. Which date would you prefer?'
+      };
+
+      await sendText(jid, retry[lang] || retry.english);
+      return true;
+    } else {
+      const retryYesNo = {
+        hinglish: 'Kripya YES ya NO mein jawab dein.',
+        benglish: 'Doya kore YES ba NO bolun.',
+        english: 'Please reply YES or NO.'
+      };
+
+      await sendText(jid, retryYesNo[lang] || retryYesNo.english);
+      return true;
+    }
+  } else {
+const appointmentInput = parseAppointmentDateTime(text);
+const d = appointmentInput.date;
+
+if (appointmentInput.hasClock && appointmentInput.time) {
+  active.answers.pendingRequestedTime = appointmentInput.time;
+  delete active.answers.pendingTimeAmbiguous;
+} else if (appointmentInput.ambiguousTime) {
+  active.answers.pendingTimeAmbiguous = true;
+  active.answers.pendingRequestedTime = null;
+} else {
+  delete active.answers.pendingRequestedTime;
+  delete active.answers.pendingTimeAmbiguous;
+}
+
+if (appointmentInput.period) {
+  active.answers.pendingRequestedPeriod = appointmentInput.period;
+} else {
+  delete active.answers.pendingRequestedPeriod;
+}
+    if (!d) {
+      const invalidDate = {
+        hinglish: 'Kripya valid date batayein, jaise Saturday, Kal ya 15/11/2026.',
+        benglish: 'Doya kore valid date bolun, jemon Saturday, Kal ba 15/11/2026.',
+        english: 'Please enter a valid date, such as Saturday, Tomorrow or 15/11/2026.'
+      };
+
+      await sendText(jid, invalidDate[lang] || invalidDate.english);
+      return true;
+    }
+
+    active.answers.pendingDate = d;
+    db.conversations[jid] = active;
+    writeDb(db);
+
+    const dateLabel = new Intl.DateTimeFormat('en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata'
+    }).format(new Date(`${d}T12:00:00+05:30`));
+
+    const confirmation = {
+      hinglish: `Aapki appointment ${dateLabel} ke liye hai. Kya ye date sahi hai? YES ya NO reply karein.`,
+      benglish: `Apnar appointment ${dateLabel}-er jonno. Date-ti ki thik? YES ba NO bolun.`,
+      english: `Your appointment date is ${dateLabel}. Is this correct? Please reply YES or NO.`
+    };
+
+    await sendText(jid, confirmation[lang] || confirmation.english);
+    return true;
+  }
+} else if (step.key === 'phone') {
       const ph = parsePhoneText(text);
       if (!ph) {
         await sendText(jid, 'Please enter a valid phone number with country code, e.g. 919876543210.');
         return true;
       }
       active.answers[step.key] = ph;
+    
+} else if (step.key === 'name' && active.flowId === 'clinic_appointment') {
+  const lang = db.contacts[jid]?.preferredLanguage || 'english';
+  const answer = normalizeText(text);
+
+  const pendingName = active.answers.pendingName;
+
+  if (pendingName) {
+    const yesWords = [
+      'yes', 'y', 'yeah', 'yep', 'haan', 'ha', 'han',
+      'ji', 'sahi', 'correct', 'right', 'theek', 'thik',
+      'theek hai', 'thik hai', 'hya', 'hy', 'ekdom'
+    ];
+
+    const noWords = [
+      'no', 'n', 'nope', 'nahi', 'nahin', 'na',
+      'galat', 'wrong', 'bhul', 'vul', 'not correct'
+    ];
+
+    if (yesWords.includes(answer)) {
+      active.answers.name = pendingName;
+      delete active.answers.pendingName;
+    } else if (noWords.includes(answer)) {
+      delete active.answers.pendingName;
+      db.conversations[jid] = active;
+      writeDb(db);
+
+      const retry = {
+        hinglish: 'Kripya patient ka naam dobara batayein.',
+        benglish: 'Doya kore patient-er naam abar bolun.',
+        english: 'Please enter the patient name again.'
+      };
+
+      await sendText(jid, retry[lang] || retry.english);
+      return true;
     } else {
+      const confirmAgain = {
+        hinglish: 'Kripya YES ya NO mein jawab dein.',
+        benglish: 'Doya kore YES ba NO bolun.',
+        english: 'Please reply YES or NO.'
+      };
+
+      await sendText(jid, confirmAgain[lang] || confirmAgain.english);
+      return true;
+    }
+  } else {
+    
+let candidate = String(text || '').trim().replace(/\s+/g, ' ');
+
+candidate = candidate
+  .replace(/^(?:my\s+name\s+is|myself\s+is|myself|i\s+am|i'm)\s+/i, '')
+  .replace(/^(?:mera\s+naam|mera\s+nam|mera\s+name|amar\s+naam|amar\s+nam|amar\s+name|ami)\s+/i, '')
+  .replace(/\s+(?:hai|hain|hoon|hu|is|ache|achi|achhi|bolchi)$/i, '')
+  .replace(/[.,!?]+$/g, '')
+  .trim();
+
+    const cleanName = normalizeText(candidate);
+
+    const blockedWords = [
+      'yes', 'no', 'haan', 'ha', 'ji', 'ok', 'okay'
+    ];
+
+    const letters = candidate.match(/[A-Za-z]/g) || [];
+    const validName =
+      /^[A-Za-z][A-Za-z .'-]{1,59}$/.test(candidate) &&
+      letters.length >= 2 &&
+      !blockedWords.includes(cleanName);
+
+    if (!validName) {
+      const invalid = {
+        hinglish: 'Kripya sahi naam likhein. Sirf letters use karein.',
+        benglish: 'Doya kore shothik naam likhun. Shudhu letters use korun.',
+        english: 'Please enter a valid name using letters only.'
+      };
+
+      await sendText(jid, invalid[lang] || invalid.english);
+      return true;
+    }
+
+    active.answers.pendingName = candidate;
+    db.conversations[jid] = active;
+    writeDb(db);
+
+    const confirmation = {
+      hinglish: `Kya aapka naam ${candidate} hai? YES ya NO reply karein.`,
+      benglish: `Apnar naam ${candidate}? YES ba NO reply korun.`,
+      english: `Is your name ${candidate}? Please reply YES or NO.`
+    };
+
+    await sendText(jid, confirmation[lang] || confirmation.english);
+    return true;
+  }
+} else if (step.key === 'concern' && active.flowId === 'clinic_appointment') {
+  const concernText = String(text || '').trim();
+  const normalizedConcern = normalizeText(concernText);
+  const compactConcern = normalizedConcern.replace(/[^a-z0-9]/g, '');
+
+  const vagueAnswers = [
+    'ok', 'okay', 'nothing', 'none', 'no problem',
+    'yes', 'no', '123', '1234', '12345'
+  ];
+
+  const obviousNoise = /^(asdf|asdfgh|asdasd|qwer|qwerty|zxcv|zxcvbn|hjkl|abc|abcd|test|testing)$/i.test(compactConcern);
+
+  const invalidConcern =
+    !/[a-z]/i.test(concernText) ||
+    !/[aeiou]/i.test(concernText) ||
+    compactConcern.length < 3 ||
+    obviousNoise ||
+    vagueAnswers.includes(normalizedConcern);
+
+  if (invalidConcern) {
+    const lang = db.contacts?.[jid]?.preferredLanguage || 'english';
+
+    const messages = {
+      hinglish: 'Kripya apni health problem batayein, jaise daant mein dard, sujan ya bleeding.',
+      benglish: 'Doya kore apnar health problem-ta bolun, jemon daant-e betha, phola ba rokto pora.',
+      english: 'Please describe your health concern, such as tooth pain, swelling or bleeding.'
+    };
+
+    await sendText(jid, messages[lang] || messages.english);
+    return true;
+  }
+
+  active.answers[step.key] = concernText;
+
+} else {
+
+
       const val = text.trim();
       if (val.length < 2) {
         await sendText(jid, `Please enter a valid ${step.key}.`);
@@ -474,7 +1011,36 @@ async function handleConversationFlow(jid, text) {
     writeDb(db);
     const tags = Array.from(new Set([...(db.contacts[jid]?.tags || []), flow.tag]));
     upsertContact(jid, { ...active.answers, tags, status: flow.status, notes: `${flow.name}: ${JSON.stringify(active.answers)}`, lastFlow: active.flowId, lastBookingId: booking.id });
-    await sendText(jid, applyBotIntro(fillTemplate(flow.complete, active.answers), db.contacts[jid] || active.answers));
+   
+const completionText = fillTemplate(flow.complete, active.answers);
+const completionLanguage = db.contacts[jid]?.preferredLanguage || 'english';
+
+const businessAddressForReply = String(db.settings?.businessAddress || '').trim();
+const mapsLinkForReply = String(db.settings?.googleMapsLink || '').trim();
+
+const addressLabel = completionLanguage === 'benglish'
+  ? 'Business-er thikana:'
+  : 'Business Address:';
+
+const locationRows = [];
+
+if (businessAddressForReply) {
+  locationRows.push(`${addressLabel} ${businessAddressForReply}`);
+}
+
+if (mapsLinkForReply) {
+  locationRows.push(`Google Maps: ${mapsLinkForReply}`);
+}
+
+const finalCompletionText = locationRows.length
+  ? `${completionText}\n\n${locationRows.join('\n')}`
+  : completionText;
+
+await sendText(
+  jid,
+  applyBotIntro(finalCompletionText, db.contacts[jid] || active.answers)
+);
+
     return true;
   }
   const flowId = detectFlow(text);
@@ -544,12 +1110,77 @@ function extractText(message = {}) {
     ''
   ).trim();
 }
+
 function shouldIgnoreJid(jid = '') {
-  return jid === 'status@broadcast' || jid.endsWith('@newsletter') || jid.endsWith('@broadcast');
+  const normalizedJid = String(jid || '').toLowerCase();
+
+  return (
+    normalizedJid === 'status@broadcast' ||
+    normalizedJid.endsWith('@g.us') ||
+    normalizedJid.endsWith('@newsletter') ||
+    normalizedJid.endsWith('@broadcast')
+  );
 }
 function normalizeText(text = '') {
   return String(text).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+function detectReplyLanguage(input = '') {
+  const text = String(input).toLowerCase();
+  const words = text.match(/[a-z]+/g) || [];
+
+  const markers = {
+    benglish: [
+      'ami', 'amar', 'amake', 'apni', 'apnar',
+      'tomar', 'tomake', 'kemon', 'bhalo', 'valo',
+      'korte', 'korbo', 'korben', 'korun',
+      'lagbe', 'hobe', 'ache', 'achhe',
+      'ajke', 'kalke', 'kothay', 'koto',
+      'chai', 'dhonnobad', 'bolun', 'janan',
+      'parbo', 'ekhane', 'okhane'
+    ],
+    hinglish: [
+      'mujhe', 'mera', 'meri', 'mere',
+      'aap', 'aapko', 'apka', 'tum', 'tumhara',
+      'hai', 'hain', 'kya', 'kaise', 'kab',
+      'kahan', 'chahiye', 'karna', 'karo',
+      'batao', 'bataiye', 'kal', 'aaj', 'abhi',
+      'nahi', 'nahin', 'haan', 'theek',
+      'kitna', 'kitne', 'kyun', 'kyu',
+      'kripya', 'dard', 'daant', 'samay'
+    ],
+    english: [
+      'please', 'could', 'would', 'should',
+      'want', 'need', 'looking', 'available',
+      'tomorrow', 'today', 'thanks', 'thank',
+      'where', 'when', 'what', 'how',
+      'your', 'you', 'my', 'we', 'can',
+      'help', 'morning', 'evening'
+    ]
+  };
+
+  const scores = {};
+
+  for (const language of Object.keys(markers)) {
+    scores[language] = words.filter(word =>
+      markers[language].includes(word)
+    ).length;
+  }
+
+  const highest = Math.max(...Object.values(scores));
+
+  if (highest === 0) return null;
+
+  const ranked = Object.entries(scores)
+    .sort((a, b) => b[1] - a[1]);
+
+  if (ranked[0][1] < 1) return null;
+
+  // When scores are tied, retain the current language.
+  if (ranked[0][1] === ranked[1][1]) return null;
+
+  return ranked[0][0];
+}
+
 function isGreeting(text = '') {
   const clean = normalizeText(text);
   return ['hi','hello','hey','hii','hlo','namaste','good morning','good evening','good afternoon'].some(k => clean === k || clean.startsWith(k + ' '));
@@ -745,14 +1376,79 @@ function canReplyNow(jid, message, minGapMs = 250) {
 }
 
 
+
+function localizeClinicReply(message, language = 'english') {
+  if (language === 'english') return message;
+
+  const dictionary = {
+    hinglish: [
+      ['Please choose an option:', 'Kripya ek option chunein:'],
+      ['Tap or type any one keyword above.', 'Upar diya gaya koi bhi keyword type karein.'],
+      ['Sure, please share patient name.', 'Ji, patient ka naam batayein.'],
+      ['Patient age?', 'Patient ki age batayein.'],
+      ['Please briefly describe the health concern.', 'Kripya apni health problem thodi batayein.'],
+      ['Preferred appointment date?', 'Aap kis date par appointment chahte hain?'],
+      ['Preferred time?', 'Aapko kaunsa time theek rahega?'],
+      ['Please share patient name, age, concern, preferred date/time, and contact number.', 'Kripya patient ka naam, age, problem, preferred date/time aur contact number batayein.'],
+      ['Please enter a valid date in DD/MM/YYYY format, e.g. 25/05/2026.', 'Kripya date DD/MM/YYYY format mein bhejein, jaise 25/05/2026.'],
+      ['Clinic timings are 10 AM–7 PM. Please share your preferred slot.', 'Clinic ka timing 10 AM se 7 PM hai. Apna preferred time batayein.'],
+      ['Please enter a valid phone number with country code, e.g. 919876543210.', 'Kripya country code ke saath valid phone number bhejein.'],
+      ['our clinic team will confirm your appointment shortly.', 'hamari clinic team jald appointment confirm karegi.']
+    ],
+    benglish: [
+      ['Please choose an option:', 'Doya kore ekta option beche nin:'],
+      ['Tap or type any one keyword above.', 'Uporer jekono ekta keyword type korun.'],
+      ['Sure, please share patient name.', 'Ji, patient-er naam bolun.'],
+      ['Patient age?', 'Patient-er boyosh koto?'],
+      ['Please briefly describe the health concern.', 'Doya kore health problem-ta ektu bolun.'],
+      ['Preferred appointment date?', 'Apni kon date-e appointment chan?'],
+      ['Preferred time?', 'Apnar kon shomoy subidha hobe?'],
+      ['Please share patient name, age, concern, preferred date/time, and contact number.', 'Patient-er naam, boyosh, problem, pochonder date/time ebong contact number din.'],
+      ['Please enter a valid date in DD/MM/YYYY format, e.g. 25/05/2026.', 'Doya kore DD/MM/YYYY format-e date din, jemon 25/05/2026.'],
+      ['Clinic timings are 10 AM–7 PM. Please share your preferred slot.', 'Clinic-er shomoy shokal 10ta theke sondhe 7ta. Apnar pochonder shomoy bolun.'],
+      
+      ['Available slots:', 'Available slot-gulo:'],
+      ['Reply with slot number or exact time.', 'Slot number ba exact time diye reply korun.'],
+      ['Please choose an available time slot from these options:', 'Doya kore ei available slot-gulor moddhe ekta beche nin:'],
+      ['Please enter a valid phone number with country code, e.g. 919876543210.', 'Doya kore country code-shoho valid phone number din.'],
+      ['our clinic team will confirm your appointment shortly.', 'amader clinic team taratari appointment confirm korbe.']
+    ]
+  };
+
+  let output = String(message || '');
+
+  // Dynamic Benglish appointment confirmation
+  if (language === 'benglish') {
+    const bookingMatch = output.match(
+      /Thanks\s+(.+?)\.\s+Your appointment request for\s+(.+?)\s+at\s+(.+?)\s+is saved\./i
+    );
+
+    if (bookingMatch) {
+      const [, patientName, appointmentDate, appointmentTime] = bookingMatch;
+
+      return `Dhonnobad ${patientName}. Apnar appointment request ${appointmentDate} tarikh-e ${appointmentTime} shomoy save hoyeche. Amader clinic team shighroi appointment confirm korbe.`;
+    }
+  }
+
+  for (const [english, translated] of (dictionary[language] || [])) {
+    output = output.replaceAll(english, translated);
+  }
+
+  return output;
+}
+
 async function sendText(to, message) {
   if (!sock || connection !== 'open') throw new Error('WhatsApp is not connected. Scan QR first.');
-  const target = normalizeJid(to);
-  if (!canReplyNow(target, message)) return { to: target, id: 'throttled' };
-  const result = await sock.sendMessage(target, { text: message });
-  upsertContact(target, { lastMessage: message, lastDirection: 'outbound' });
-  addMessage({ id: result?.key?.id, jid: target, phone: cleanPhone(target), fromMe: true, text: message, type: 'text' });
-  return { to: target, id: result?.key?.id };
+  const target = normalizeJid(to);const db = readDb();
+const contact = db.contacts[target] || {};
+
+const outgoingMessage = db.settings?.businessType === 'doctor'
+  ? localizeClinicReply(message, contact.preferredLanguage || 'english')
+  : message;
+ if (!canReplyNow(target, outgoingMessage)) return { to: target, id: 'throttled' };
+  const result = await sock.sendMessage(target, { text: outgoingMessage });
+ upsertContact(target, { lastMessage: outgoingMessage, lastDirection: 'outbound' });
+ addMessage({ id: result?.key?.id, jid: target, phone: cleanPhone(target), fromMe: true, text: outgoingMessage, type: 'text' });
 }
 
 function formatRestaurantMenu(products = []) {
@@ -765,6 +1461,84 @@ async function runAutomations(jid, text, previousContact = null) {
   const db = readDb();
   const contact = previousContact || db.contacts[jid] || {};
   const lower = text.toLowerCase();
+
+  // Business location questions
+  
+const locationKeywords = [
+  // English
+  'location', 'google maps', 'google map', 'maps link', 'map link',
+  'directions', 'address', 'where are you', 'where are you located',
+  'where is your clinic', 'where is the clinic',
+  'how can i reach you', 'how do i reach you',
+  'how to reach', 'share your location', 'send your location',
+  'share your address', 'send me the address',
+  'nearest landmark', 'landmark', 'map please',
+  
+  // Hinglish
+  'kahan', 'kaha', 'kidhar', 'clinic kahan hai',
+  'clinic kaha hai', 'clinic kidhar hai',
+  'aapka address', 'aapka location',
+  'address batao', 'address bhejo',
+  'location bhejo', 'location share karo',
+  'map bhejo', 'map link bhejo',
+  'rasta batao', 'kaise pahuchu', 'kaise pahunchna hai',
+  'wahan kaise jana hai', 'nearest landmark kya hai',
+  
+  // Benglish
+  'kothay', 'apnader clinic kothay',
+  'apnader location kothay', 'apnader address ki',
+  'clinic er thikana', 'clinic-er thikana',
+  'thikana kothay', 'thikana pathan',
+  'location pathan', 'map pathan',
+  'map link din', 'kibhabe jabo',
+  'rasta bolben', 'kachhe kon landmark ache'
+];
+
+
+  const normalizedLocationQuery = normalizeText(text);
+
+  const asksBusinessLocation = locationKeywords.some(keyword =>
+    normalizedLocationQuery.includes(normalizeText(keyword))
+  );
+
+  if (asksBusinessLocation) {
+    const address = String(db.settings?.businessAddress || '').trim();
+    const mapsLink = String(db.settings?.googleMapsLink || '').trim();
+    const businessName = String(db.settings?.businessName || 'our business').trim();
+    const language = contact.preferredLanguage || 'english';
+
+    let locationMessage;
+
+    if (!address && !mapsLink) {
+      locationMessage = language === 'benglish'
+        ? 'Dukkho, amader business-er thikana ekhono set kora hoyni.'
+        : language === 'hinglish'
+          ? 'Sorry, business ka address abhi set nahi hai.'
+          : 'Sorry, the business address has not been set yet.';
+    } else {
+      const locationLines = [];
+
+      if (address) {
+        if (language === 'benglish') {
+          locationLines.push(`${businessName}-er thikana: ${address}`);
+        } else if (language === 'hinglish') {
+          locationLines.push(`${businessName} ka address: ${address}`);
+        } else {
+          locationLines.push(`${businessName} address: ${address}`);
+        }
+      }
+
+      if (mapsLink) {
+        locationLines.push(`Google Maps: ${mapsLink}`);
+      }
+
+      locationMessage = locationLines.join('\n');
+    }
+
+    await sendText(jid, applyBotIntro(locationMessage, contact));
+    upsertContact(jid, { lastAutoReplyAt: now() });
+    return;
+  }
 
   if (db.settings?.businessType === 'restaurant') {
     const products = (db.products || []).filter(p => p.available !== false);
@@ -859,7 +1633,17 @@ async function startWhatsApp() {
       const fromMe = !!m.key?.fromMe;
       if (shouldSkipDuplicateMessage(m.key?.id)) continue;
       const existingContact = readDb().contacts[remoteJid] || {};
-      upsertContact(remoteJid, { lastMessage: text, lastDirection: fromMe ? 'outbound' : 'inbound', lastInboundAt: fromMe ? existingContact.lastInboundAt : now() });
+
+const detectedLanguage = fromMe ? null : detectReplyLanguage(text);
+const preferredLanguage =
+  detectedLanguage || existingContact.preferredLanguage || 'english';
+
+upsertContact(remoteJid, {
+  lastMessage: text,
+  lastDirection: fromMe ? 'outbound' : 'inbound',
+  lastInboundAt: fromMe ? existingContact.lastInboundAt : now(),
+  preferredLanguage
+});
       const savedMsg = { id: m.key?.id, jid: remoteJid, phone: cleanPhone(remoteJid), fromMe, text, type: 'text' };
       addMessage(savedMsg);
       if (!fromMe) {
@@ -867,10 +1651,18 @@ async function startWhatsApp() {
         const hasActiveConversation = !!readDb().conversations?.[remoteJid];
         const allowedShort = hasActiveConversation || isGreeting(normalized) || ['book','appointment','demo','property','support','order'].includes(normalized);
         if (normalized.length < 2 && !allowedShort) continue;
-        handleConversationFlow(remoteJid, text).then(handled => {
-          if (!handled) return runAutomations(remoteJid, text, existingContact);
-        }).catch(err => { lastError = err.stack || err.message; console.error('[AUTO_REPLY_ERROR]', err); });
-      }
+        
+queueChatMessage(remoteJid, async () => {
+  const handled = await handleConversationFlow(remoteJid, text);
+
+  if (!handled) {
+    await runAutomations(remoteJid, text, existingContact);
+  }
+}).catch(err => {
+  lastError = err.stack || err.message;
+  console.error('[AUTO_REPLY_ERROR]', err);
+});
+       }
     }
   });
 }
@@ -979,6 +1771,8 @@ app.post('/api/quick-setup', requireAuth, requireRole('admin'), (req, res) => {
     ...(db.settings || {}),
     botName: req.body.botName || db.settings?.botName || 'Assistant Bot',
     businessName: req.body.businessName || db.settings?.businessName || BUSINESS_NAME,
+    businessAddress: String(req.body.businessAddress || db.settings?.businessAddress || '').trim(),
+googleMapsLink: String(req.body.googleMapsLink || db.settings?.googleMapsLink || '').trim(),
     introText: req.body.introText || 'Hi, welcome to {{botName}}.',
     botIntroEnabled: true,
     tone: 'professional'
@@ -1035,14 +1829,70 @@ app.put('/api/bookings/:id', requireAuth, requireRole('staff'), async (req, res)
 
   try {
     if (updatedBooking?.jid && req.body?.status === 'confirmed') {
-      const msg = `Thank you ${updatedBooking.name || ''}. Your ${updatedBooking.type || 'request'} is confirmed for ${updatedBooking.date || ''} ${updatedBooking.time || ''}. We look forward to serving you.`.replace(/\s+/g, ' ').trim();
-      await sendText(updatedBooking.jid, msg);
+      
+const confirmedBusinessType = db.settings?.businessType || 'freelancer';
+const confirmedLanguage = db.contacts?.[updatedBooking.jid]?.preferredLanguage || 'english';
+const confirmedPatientName = updatedBooking.name || '';
+const confirmedBookingType = updatedBooking.type || 'booking';
+const confirmedDate = updatedBooking.date || '';
+const confirmedTime = updatedBooking.time || '';
+
+let confirmedText;
+
+const confirmedWhen = [confirmedDate, confirmedTime].filter(Boolean).join(' at ');
+
+if (confirmedLanguage === 'hinglish') {
+  confirmedText = `Dhanyavaad ${confirmedPatientName}! Aapki ${confirmedBookingType} ${confirmedWhen ? confirmedWhen + ' ke liye ' : ''}confirm ho gayi hai.`;
+} else if (confirmedLanguage === 'benglish') {
+  confirmedText = `Dhonnobad ${confirmedPatientName}! Apnar ${confirmedBookingType} ${confirmedWhen ? confirmedWhen + ' shomoy ' : ''}confirm hoyeche.`;
+} else {
+  confirmedText = `Thank you ${confirmedPatientName}. Your ${confirmedBookingType} is confirmed${confirmedWhen ? ' for ' + confirmedWhen : ''}.`;
+}
+
+const confirmedAddress = String(db.settings?.businessAddress || '').trim();
+const confirmedMapsLink = String(db.settings?.googleMapsLink || '').trim();
+
+const confirmedAddressLabel = confirmedLanguage === 'benglish'
+  ? 'Business-er thikana:'
+  : confirmedLanguage === 'hinglish'
+    ? 'Business Address:'
+    : 'Business Address:';
+
+const confirmedLocationLines = [];
+
+if (confirmedAddress) {
+  confirmedLocationLines.push(`${confirmedAddressLabel} ${confirmedAddress}`);
+}
+
+if (confirmedMapsLink) {
+  confirmedLocationLines.push(`Google Maps: ${confirmedMapsLink}`);
+}
+
+const confirmedMessage = [
+  confirmedText,
+  ...confirmedLocationLines,
+  'We look forward to serving you.'
+].join('\n\n');
+
+await sendText(updatedBooking.jid, confirmedMessage);
+
     }
     if (updatedBooking?.jid && req.body?.status === 'cancelled') {
       const businessType = db.settings?.businessType || 'freelancer';
       const rebookKeyword = businessType === 'doctor' ? 'APPOINTMENT' : (businessType === 'restaurant' ? 'BOOK' : 'BOOK/APPOINTMENT');
-      const msg = `Hi ${updatedBooking.name || ''}, your ${updatedBooking.type || 'request'} has been cancelled. If you want, reply ${rebookKeyword} to choose a new slot.`.replace(/\s+/g, ' ').trim();
-      await sendText(updatedBooking.jid, msg);
+
+      const language = db.contacts?.[updatedBooking.jid]?.preferredLanguage || 'english';
+      const patientName = updatedBooking.name || '';
+      let cancellationMessage;
+
+      if (businessType === 'doctor' && language === 'hinglish') {
+        cancellationMessage = `Hi ${patientName}, aapki clinic appointment cancel ho gayi hai. Naya slot choose karne ke liye APPOINTMENT reply karein.`;
+      } else if (businessType === 'doctor' && language === 'benglish') {
+        cancellationMessage = `Hi ${patientName}, apnar clinic appointment cancel kora hoyeche. Notun slot pete APPOINTMENT reply korun.`;
+      } else {
+        cancellationMessage = `Hi ${patientName}, your ${updatedBooking.type || 'request'} has been cancelled. If you want, reply ${rebookKeyword} to choose a new slot.`;
+      }
+await sendText(updatedBooking.jid, cancellationMessage);
     }
   } catch (e) {
     lastError = e.message;
