@@ -1,5 +1,6 @@
 const db = require('./client');
 const { ALL_MODULES, DEFAULT_MODULES_BY_TYPE, BUSINESS_PRESETS } = require('../config/presets');
+const { defaultThemeIdForCategory } = require('../config/themes');
 const { makeId, cleanPhone, nowISO } = require('../utils/text');
 const { normalizeSlot } = require('../utils/datetime');
 
@@ -56,6 +57,9 @@ async function createBusiness({
   const finalSlug = `${cleanSlug}-${Math.random().toString(36).slice(2, 6)}`;
   const preset = BUSINESS_PRESETS[businessType] || BUSINESS_PRESETS.freelancer;
   const sheetToken = makeId('sht') + Math.random().toString(36).slice(2, 10);
+  const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'");
+  const platformConfig = sysRes.rows[0]?.value || {};
+  const assignedThemeId = defaultThemeIdForCategory(businessType, platformConfig);
 
   const mergedSettings = {
     appName: 'BOT MAHARAJ',
@@ -77,6 +81,13 @@ async function createBusiness({
     aiProvider: '',
     aiModel: '',
     aiEscalationOnUnknown: false,
+    theme: {
+      themeId: assignedThemeId,
+      mode: platformConfig.defaultThemeMode || 'light',
+      displayName: name,
+      logoUrl: '',
+      customColors: {}
+    },
     ...settings
   };
 

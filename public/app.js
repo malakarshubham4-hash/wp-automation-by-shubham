@@ -5,6 +5,11 @@ let state = {
   user: null,
   business: null,
   modules: {},
+  theme: null,
+  availableThemes: [],
+  saThemes: [],
+  saEnabledThemes: {},
+  saCategoryMap: {},
   currentSection: 'overview',
   activeInboxJid: '',
   currentExtractionId: '',
@@ -12,6 +17,114 @@ let state = {
   contacts: [],
   templates: []
 };
+
+const INDUSTRY_ICONS = {
+  utensils: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>',
+  medical: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v12"/><path d="M6 12h12"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg>',
+  sparkles: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>',
+  building: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4"/><path d="M8 7h2M14 7h2M8 11h2M14 11h2"/></svg>',
+  academic: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10l-10-5L2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
+  bag: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+  briefcase: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
+  crown: '<svg width="20" height="20" viewBox="0 0 64 64" fill="none"><path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="currentColor"/><rect x="14" y="24" width="36" height="28" rx="9" stroke="currentColor" stroke-width="3"/><circle cx="25" cy="36" r="3.5" fill="currentColor"/><circle cx="39" cy="36" r="3.5" fill="currentColor"/><path d="M24 44H40" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
+};
+
+function resolveEffectiveColorMode(prefMode = 'light') {
+  if (prefMode === 'dark') return 'dark';
+  if (prefMode === 'system') {
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
+
+function getStoredModeOverride(businessId) {
+  if (!businessId) return null;
+  const v = localStorage.getItem('bm_theme_mode_' + businessId);
+  return ['light', 'dark', 'system'].includes(v) ? v : null;
+}
+
+function applyThemeTokens(resolvedTheme, overrideMode = null, isPlatformSection = false) {
+  const root = document.documentElement.style;
+  const active = isPlatformSection
+    ? {
+        themeId: 'platform',
+        mode: overrideMode || 'dark',
+        displayName: 'BOT MAHARAJ',
+        logoUrl: '',
+        customColors: {},
+        theme: (state.availableThemes || []).find(t => t.id === 'platform') || resolvedTheme?.theme
+      }
+    : resolvedTheme;
+
+  if (!active || !active.theme) return;
+
+  const bizId = state.business?.id || 'platform';
+  const prefMode = overrideMode || getStoredModeOverride(bizId) || active.mode || 'light';
+  const effectiveMode = resolveEffectiveColorMode(prefMode);
+  const palette = { ...(active.theme[effectiveMode] || active.theme.light || {}) };
+
+  if (active.customColors?.primary) palette.primary = active.customColors.primary;
+  if (active.customColors?.secondary) palette.secondary = active.customColors.secondary;
+  if (active.customColors?.accent) palette.accent = active.customColors.accent;
+
+  root.setProperty('--bm-primary', palette.primary || '#1d4ed8');
+  root.setProperty('--bm-secondary', palette.secondary || '#334155');
+  root.setProperty('--bm-accent', palette.accent || palette.primary || '#d97706');
+  root.setProperty('--bm-bg', palette.bg || '#f5f7fa');
+  root.setProperty('--bm-bg-elev', palette.bgElev || '#eaeef4');
+  root.setProperty('--bm-surface', palette.surface || '#ffffff');
+  root.setProperty('--bm-surface-hover', palette.surfaceHover || '#f9fafc');
+  root.setProperty('--bm-text', palette.text || '#0f172a');
+  root.setProperty('--bm-text-muted', palette.textMuted || '#475569');
+  root.setProperty('--bm-border', palette.border || '#dbe1ea');
+  root.setProperty('--bm-border-accent', palette.borderAccent || 'rgba(0,0,0,0.2)');
+  root.setProperty('--bm-success', palette.success || '#16a34a');
+  root.setProperty('--bm-warning', palette.warning || '#d97706');
+  root.setProperty('--bm-danger', palette.danger || '#dc2626');
+  root.setProperty('--bm-sidebar-bg', palette.sidebarBg || '#111827');
+  root.setProperty('--bm-sidebar-text', palette.sidebarText || '#f8fafc');
+  root.setProperty('--bm-sidebar-muted', palette.sidebarMuted || '#9ca3af');
+  root.setProperty('--bm-sidebar-active-bg', palette.sidebarActiveBg || 'rgba(59,130,246,0.25)');
+  root.setProperty('--bm-sidebar-active-text', palette.sidebarActiveText || '#93c5fd');
+  root.setProperty('--bm-header-bg', palette.headerBg || 'rgba(255,255,255,0.92)');
+  root.setProperty('--bm-btn-text', palette.btnText || '#ffffff');
+  root.setProperty('--bm-font', active.theme.fontFamily || "'Inter', system-ui, sans-serif");
+  root.setProperty('--bm-shadow', effectiveMode === 'dark' ? '0 14px 34px rgba(0,0,0,0.45)' : '0 8px 24px rgba(15,23,42,0.06)');
+
+  // Brand Separation: Business workspace displays Business Name + Business Logo/Industry Icon!
+  const emblemEl = document.getElementById('sidebarBrandEmblem');
+  const titleEl = document.getElementById('sidebarBrandTitle');
+  const tagEl = document.getElementById('sidebarBrandTagline');
+  if (titleEl) titleEl.textContent = isPlatformSection ? 'BOT MAHARAJ' : (active.displayName || state.business?.name || 'Workspace');
+  if (tagEl) tagEl.textContent = isPlatformSection ? 'Aapka Business, Ab Smart!' : (active.theme?.name || state.business?.businessType || 'Business Suite');
+  if (emblemEl) {
+    if (!isPlatformSection && active.logoUrl) {
+      emblemEl.innerHTML = `<img src="${esc(active.logoUrl)}" alt="Logo" />`;
+    } else {
+      const iconKey = isPlatformSection ? 'crown' : (active.theme?.iconType || 'briefcase');
+      emblemEl.innerHTML = INDUSTRY_ICONS[iconKey] || INDUSTRY_ICONS.briefcase;
+    }
+  }
+
+  // Update Mode Switch buttons
+  ['light', 'dark', 'system'].forEach(m => {
+    const b = document.getElementById('mode' + m[0].toUpperCase() + m.slice(1) + 'Btn');
+    if (b) b.classList.toggle('active', prefMode === m);
+  });
+}
+
+function setThemeModeQuick(mode) {
+  const bizId = state.currentSection === 'superadmin' ? 'platform' : (state.business?.id || 'default');
+  localStorage.setItem('bm_theme_mode_' + bizId, mode);
+  if (state.theme) {
+    state.theme.mode = mode;
+  }
+  applyThemeTokens(state.theme, mode, state.currentSection === 'superadmin');
+  if (state.currentSection !== 'superadmin' && state.user?.role && ['business_admin', 'super_admin'].includes(state.user.role)) {
+    api('/api/settings/theme', { method: 'PUT', body: JSON.stringify({ mode }) }).catch(() => {});
+  }
+  toast('Switched to ' + mode + ' mode');
+}
 
 function esc(str) {
   return String(str ?? '')
@@ -161,13 +274,15 @@ async function bootAuthenticatedApp() {
   state.user = me.user;
   state.business = me.business;
   state.modules = me.modules || {};
+  state.theme = me.theme || null;
+  state.availableThemes = me.availableThemes || [];
 
   document.getElementById('authShell').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
 
   document.getElementById('userSummaryName').textContent = state.user.name || state.user.email;
   document.getElementById('userSummaryRole').textContent = String(state.user.role || '').toUpperCase();
-  document.getElementById('activeBizName').textContent = state.business?.name || 'Platform';
+  document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
   document.getElementById('activeBizType').textContent = state.business?.businessType || 'saas';
 
   const isSA = state.user.role === 'super_admin';
@@ -183,8 +298,9 @@ async function bootAuthenticatedApp() {
 
   if (isSA) {
     await loadSuperAdminTenantPicker();
-    navigate('superadmin');
+    navigate(state.currentSection === 'superadmin' || !state.tenantId ? 'superadmin' : state.currentSection);
   } else {
+    applyThemeTokens(state.theme, null, false);
     navigate('overview');
   }
   loadWaBadge();
@@ -210,6 +326,7 @@ async function loadSuperAdminTenantPicker() {
 async function switchTenant(id) {
   state.tenantId = id;
   localStorage.setItem('bm_tenant_id', id);
+  state.currentSection = 'overview';
   await bootAuthenticatedApp();
 }
 
@@ -224,6 +341,7 @@ function navigate(section, btnEl) {
   if (activeBtn) activeBtn.classList.add('active');
   document.getElementById('sidebar').classList.remove('open');
 
+  applyThemeTokens(state.theme, null, section === 'superadmin');
   refreshCurrentSection();
 }
 
@@ -265,7 +383,11 @@ async function loadWaBadge() {
 
 // === SUPER ADMIN ===
 async function loadSuperAdmin() {
-  const [ov, bizData] = await Promise.all([api('/api/superadmin/overview'), api('/api/superadmin/businesses')]);
+  const [ov, bizData, themeData] = await Promise.all([
+    api('/api/superadmin/overview'),
+    api('/api/superadmin/businesses'),
+    api('/api/superadmin/themes')
+  ]);
   const o = ov.overview;
   document.getElementById('saKpis').innerHTML = `
     <div class="card span3"><div class="kpi-label">Total Businesses</div><div class="kpi-value">${o.totalBusinesses}</div><div class="kpi-foot">${o.activeBusinesses} active</div></div>
@@ -280,7 +402,7 @@ async function loadSuperAdmin() {
       <div class="item-head">
         <div>
           <strong>${esc(b.name)}</strong> <span class="pill">${esc(b.business_type)}</span> <span class="pill ${esc(b.status)}">${esc(b.status)}</span>
-          <div class="muted">ID: ${esc(b.id)} · Plan: ${esc(b.subscription_plan)} · WA: ${esc(b.whatsapp?.connection || 'disconnected')} · Msgs: ${b.counts?.messages || 0}</div>
+          <div class="muted">ID: ${esc(b.id)} · Theme: ${esc(b.settings?.theme?.themeId || b.business_type)} · WA: ${esc(b.whatsapp?.connection || 'disconnected')} · Msgs: ${b.counts?.messages || 0}</div>
         </div>
         <div class="btn-row">
           <button class="small outline" onclick="switchTenant('${esc(b.id)}')">Open Workspace</button>
@@ -289,7 +411,7 @@ async function loadSuperAdmin() {
       </div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
         ${modsMeta.map(m => `
-          <label style="display:inline-flex;align-items:center;margin:0;font-size:11px;background:#161620;padding:4px 8px;border-radius:8px;border:1px solid #282835">
+          <label style="display:inline-flex;align-items:center;margin:0;font-size:11px;background:var(--bm-surface);padding:4px 8px;border-radius:8px;border:1px solid var(--bm-border)">
             <input type="checkbox" ${b.modules?.[m.key] ? 'checked' : ''} onchange="saToggleModule('${esc(b.id)}','${esc(m.key)}',this.checked)" />
             ${esc(m.name)}
           </label>
@@ -297,6 +419,72 @@ async function loadSuperAdmin() {
       </div>
     </div>
   `).join('');
+
+  // Platform Theme Governance
+  state.saThemes = themeData.themes || [];
+  state.saEnabledThemes = { ...(themeData.enabledThemes || {}) };
+  state.saCategoryMap = { ...(themeData.defaultThemeByCategory || {}) };
+  document.getElementById('saDefaultThemeMode').value = themeData.defaultMode || 'light';
+
+  document.getElementById('saThemesGrid').innerHTML = state.saThemes.map(t => {
+    const p = t.light || t.dark;
+    const enabled = state.saEnabledThemes[t.id] !== false;
+    return `
+      <div class="theme-card">
+        <div class="item-head">
+          <strong style="font-size:13px">${esc(t.name)}</strong>
+          <label style="margin:0;font-size:11px"><input type="checkbox" ${enabled ? 'checked' : ''} onchange="state.saEnabledThemes['${esc(t.id)}']=this.checked" /> Enabled</label>
+        </div>
+        <div class="swatch-row">
+          <span class="swatch" style="background:${esc(p.primary)}" title="Primary"></span>
+          <span class="swatch" style="background:${esc(p.secondary)}" title="Secondary"></span>
+          <span class="swatch" style="background:${esc(p.accent)}" title="Accent"></span>
+          <span class="swatch" style="background:${esc(p.bg)}" title="Background"></span>
+          <span class="swatch" style="background:${esc(p.sidebarBg)}" title="Sidebar"></span>
+        </div>
+        <div class="muted" style="margin-bottom:8px">${esc(t.description)}</div>
+        <button class="small outline" type="button" onclick="saPreviewTheme('${esc(t.id)}')">Preview Theme</button>
+      </div>
+    `;
+  }).join('');
+
+  const categories = [
+    ['restaurant', 'Restaurant / Cafe'],
+    ['doctor', 'Dental / Medical Clinic'],
+    ['salon', 'Salon / Beauty'],
+    ['realestate', 'Real Estate'],
+    ['tutor', 'Coaching / Education'],
+    ['ecommerce', 'E-commerce'],
+    ['freelancer', 'Other Service Business']
+  ];
+  document.getElementById('saCategoryThemeMap').innerHTML = categories.map(([catKey, catLabel]) => `
+    <div class="item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px">
+      <strong style="font-size:12px">${esc(catLabel)}</strong>
+      <select style="width:auto;margin:0;padding:5px 8px" onchange="state.saCategoryMap['${catKey}']=this.value">
+        ${state.saThemes.map(t => `<option value="${esc(t.id)}" ${state.saCategoryMap[catKey] === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+      </select>
+    </div>
+  `).join('');
+}
+
+function saPreviewTheme(themeId) {
+  const t = state.saThemes.find(x => x.id === themeId);
+  if (!t) return;
+  applyThemeTokens({ themeId, mode: 'light', displayName: 'Preview: ' + t.name, logoUrl: '', customColors: {}, theme: t }, 'light', false);
+  toast('Previewing ' + t.name + ' (refresh or navigate to restore)');
+}
+
+async function saSaveThemeConfig() {
+  const res = await api('/api/superadmin/themes', {
+    method: 'PUT',
+    body: JSON.stringify({
+      enabledThemes: state.saEnabledThemes,
+      defaultThemeByCategory: state.saCategoryMap,
+      defaultMode: document.getElementById('saDefaultThemeMode').value
+    })
+  });
+  state.saThemes = res.themes || state.saThemes;
+  toast('Platform theme governance rules saved');
 }
 
 async function saCreateBusiness() {
@@ -344,16 +532,52 @@ function renderTrendSvg(daily = []) {
     const x = pad + i * (barW + 8);
     const y = h - 24 - bh;
     return `
-      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="url(#goldGrad)" />
-      <text x="${x + barW / 2}" y="${h - 8}" text-anchor="middle" fill="#9b9689" font-size="10">${d.date.slice(5)}</text>
-      <text x="${x + barW / 2}" y="${Math.max(12, y - 4)}" text-anchor="middle" fill="#f5d77a" font-size="10">${total}</text>
+      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="var(--bm-primary)" opacity="0.88" />
+      <text x="${x + barW / 2}" y="${h - 8}" text-anchor="middle" fill="var(--bm-text-muted)" font-size="10">${d.date.slice(5)}</text>
+      <text x="${x + barW / 2}" y="${Math.max(12, y - 4)}" text-anchor="middle" fill="var(--bm-text)" font-size="10">${total}</text>
     `;
   }).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">${bars}</svg>`;
+}
+
+function renderIndustryOverviewKpis(a, bizType) {
+  if (bizType === 'restaurant') {
+    return `
+      <div class="card span3"><div class="kpi-label">Today's Orders</div><div class="kpi-value">${a.todayOrders || 0}</div><div class="kpi-foot">${a.orders || 0} total orders</div></div>
+      <div class="card span3"><div class="kpi-label">Pending Orders</div><div class="kpi-value">${a.pendingOrders || 0}</div><div class="kpi-foot">${a.acceptedOrders || 0} accepted · ${a.completedOrders || 0} completed</div></div>
+      <div class="card span3"><div class="kpi-label">Verified Revenue</div><div class="kpi-value">₹${a.totalRevenue || 0}</div><div class="kpi-foot">From accepted &amp; completed orders</div></div>
+      <div class="card span3"><div class="kpi-label">Menu &amp; Tables</div><div class="kpi-value">${a.products || 0}</div><div class="kpi-foot">${a.bookings || 0} table reservations</div></div>
+    `;
+  }
+  if (bizType === 'doctor') {
+    return `
+      <div class="card span3"><div class="kpi-label">Total Appointments</div><div class="kpi-value">${a.appointments || 0}</div><div class="kpi-foot">${a.confirmedAppointments || 0} confirmed</div></div>
+      <div class="card span3"><div class="kpi-label">Pending Approval</div><div class="kpi-value">${a.pendingAppointments || 0}</div><div class="kpi-foot">Awaiting staff verification</div></div>
+      <div class="card span3"><div class="kpi-label">Patients</div><div class="kpi-value">${a.contacts || 0}</div><div class="kpi-foot">${a.dueFollowUps || 0} due follow-ups</div></div>
+      <div class="card span3"><div class="kpi-label">Messages</div><div class="kpi-value">${a.messages || 0}</div><div class="kpi-foot">${a.inbound || 0} in · ${a.outbound || 0} out</div></div>
+    `;
+  }
+  if (bizType === 'salon') {
+    return `
+      <div class="card span3"><div class="kpi-label">Bookings</div><div class="kpi-value">${(a.bookings || 0) + (a.appointments || 0)}</div><div class="kpi-foot">${(a.pendingBookings || 0) + (a.pendingAppointments || 0)} pending</div></div>
+      <div class="card span3"><div class="kpi-label">Salon Customers</div><div class="kpi-value">${a.contacts || 0}</div><div class="kpi-foot">${a.dueFollowUps || 0} follow-ups</div></div>
+      <div class="card span3"><div class="kpi-label">Services</div><div class="kpi-value">${a.products || 0}</div><div class="kpi-foot">${a.faqs || 0} FAQs active</div></div>
+      <div class="card span3"><div class="kpi-label">Messages</div><div class="kpi-value">${a.messages || 0}</div><div class="kpi-foot">${a.inbound || 0} in · ${a.outbound || 0} out</div></div>
+    `;
+  }
+  if (bizType === 'ecommerce') {
+    return `
+      <div class="card span3"><div class="kpi-label">Orders</div><div class="kpi-value">${a.orders || 0}</div><div class="kpi-foot">${a.pendingOrders || 0} pending · ${a.completedOrders || 0} completed</div></div>
+      <div class="card span3"><div class="kpi-label">Verified Sales</div><div class="kpi-value">₹${a.totalRevenue || 0}</div><div class="kpi-foot">${a.todayOrders || 0} orders today</div></div>
+      <div class="card span3"><div class="kpi-label">Catalog Products</div><div class="kpi-value">${a.products || 0}</div><div class="kpi-foot">${a.contacts || 0} customers</div></div>
+      <div class="card span3"><div class="kpi-label">Messages</div><div class="kpi-value">${a.messages || 0}</div><div class="kpi-foot">${a.inbound || 0} in · ${a.outbound || 0} out</div></div>
+    `;
+  }
   return `
-    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">
-      <defs><linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f5d77a"/><stop offset="100%" stop-color="#9b7a1f"/></linearGradient></defs>
-      ${bars}
-    </svg>
+    <div class="card span3"><div class="kpi-label">Total Contacts / Leads</div><div class="kpi-value">${a.contacts}</div><div class="kpi-foot">CRM records</div></div>
+    <div class="card span3"><div class="kpi-label">Messages</div><div class="kpi-value">${a.messages}</div><div class="kpi-foot">${a.inbound} inbound · ${a.outbound} outbound</div></div>
+    <div class="card span3"><div class="kpi-label">Pending Approvals</div><div class="kpi-value">${(a.pendingAppointments || 0) + (a.pendingOrders || 0) + (a.pendingBookings || 0)}</div><div class="kpi-foot">${a.pendingAppointments || 0} apt · ${a.pendingOrders || 0} ord · ${a.pendingBookings || 0} bkg</div></div>
+    <div class="card span3"><div class="kpi-label">Due Follow-ups</div><div class="kpi-value">${a.dueFollowUps}</div><div class="kpi-foot">Requires staff attention</div></div>
   `;
 }
 
@@ -367,12 +591,15 @@ async function loadOverview() {
   ]);
 
   const a = anaRes.analytics;
-  document.getElementById('ovContacts').textContent = a.contacts;
-  document.getElementById('ovMessages').textContent = a.messages;
-  document.getElementById('ovInOut').textContent = `${a.inbound} inbound · ${a.outbound} outbound`;
-  document.getElementById('ovPending').textContent = (a.pendingAppointments || 0) + (a.pendingOrders || 0) + (a.pendingBookings || 0);
-  document.getElementById('ovPendingBreak').textContent = `${a.pendingAppointments || 0} apt · ${a.pendingOrders || 0} ord · ${a.pendingBookings || 0} bkg`;
-  document.getElementById('ovDue').textContent = a.dueFollowUps;
+  const bizType = state.business?.businessType || 'freelancer';
+  const ovTitle = document.getElementById('overviewTitle');
+  const ovSub = document.getElementById('overviewSub');
+  if (ovTitle) ovTitle.textContent = `${state.theme?.displayName || state.business?.name || 'Workspace'} Overview`;
+  if (ovSub) ovSub.textContent = `Tailored ${bizType} operations, WhatsApp automation, and staff approval queue.`;
+
+  const kpiGrid = document.getElementById('overviewKpiGrid');
+  if (kpiGrid) kpiGrid.innerHTML = renderIndustryOverviewKpis(a, bizType);
+
   document.getElementById('ovWaStatusText').textContent = `Connection: ${stRes.connection}${stRes.phoneNumber ? ' (' + stRes.phoneNumber + ')' : ''}`;
   document.getElementById('overviewTrendChart').innerHTML = renderTrendSvg(a.dailyMessages || []);
 
@@ -837,6 +1064,7 @@ async function saveProduct() {
       price: document.getElementById('prdPrice').value.trim(),
       vegType: document.getElementById('prdVeg').value,
       description: document.getElementById('prdDesc').value.trim(),
+      aliases: document.getElementById('prdAliases').value.trim(),
       specialOffer: document.getElementById('prdOffer').value.trim(),
       available: document.getElementById('prdAvail').checked
     })
@@ -844,6 +1072,7 @@ async function saveProduct() {
   document.getElementById('prdName').value = '';
   document.getElementById('prdPrice').value = '';
   document.getElementById('prdDesc').value = '';
+  document.getElementById('prdAliases').value = '';
   toast('Item saved');
   await loadProductsAndExtractions();
 }
@@ -1109,8 +1338,8 @@ async function loadAnalyticsSection() {
   document.getElementById('funnelChart').innerHTML = statuses.length ? statuses.map(([k, v]) => `
     <div style="margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(k.toUpperCase())}</span><strong>${v}</strong></div>
-      <div style="background:#1c1c26;border-radius:999px;height:10px;overflow:hidden;margin-top:4px">
-        <div style="width:${Math.round((v / maxSt) * 100)}%;height:100%;background:linear-gradient(90deg,#d4af37,#f5d77a)"></div>
+      <div style="background:var(--bm-bg-elev);border-radius:999px;height:10px;overflow:hidden;margin-top:4px">
+        <div style="width:${Math.round((v / maxSt) * 100)}%;height:100%;background:linear-gradient(90deg,var(--bm-primary),var(--bm-accent))"></div>
       </div>
     </div>
   `).join('') : '<div class="empty-state">No funnel data yet.</div>';
@@ -1129,9 +1358,9 @@ async function loadAnalyticsSection() {
   ` : '<div class="empty-state">No audit logs recorded yet.</div>';
 }
 
-// === SETTINGS ===
+// === SETTINGS & BRAND CUSTOMIZATION ===
 async function loadSettingsSection() {
-  const [sRes, iRes] = await Promise.all([api('/api/settings'), api('/api/integrations')]);
+  const [sRes, iRes, tRes] = await Promise.all([api('/api/settings'), api('/api/integrations'), api('/api/themes')]);
   const s = sRes.settings || {};
   document.getElementById('setBizName').value = s.businessName || '';
   document.getElementById('setBotName').value = s.botName || '';
@@ -1151,6 +1380,136 @@ async function loadSettingsSection() {
   document.getElementById('intSheets').value = i.googleSheetsWebhook || '';
   document.getElementById('intZapier').value = i.zapierWebhook || '';
   document.getElementById('intMake').value = i.makeWebhook || '';
+
+  // Load Brand & Theme Form
+  state.availableThemes = tRes.availableThemes || state.availableThemes;
+  state.theme = tRes.theme || state.theme;
+  populateThemeForm(state.theme);
+}
+
+function populateThemeForm(resolved) {
+  if (!resolved) return;
+  const sel = document.getElementById('thmSelect');
+  sel.innerHTML = (state.availableThemes || []).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  sel.value = resolved.themeId || 'business';
+  document.getElementById('thmDisplayName').value = resolved.displayName || '';
+  document.getElementById('thmLogoUrl').value = resolved.logoUrl || '';
+  document.getElementById('thmMode').value = resolved.mode || 'light';
+
+  const mode = resolveEffectiveColorMode(resolved.mode || 'light');
+  const pal = (resolved.theme && resolved.theme[mode]) || {};
+  const p = resolved.customColors?.primary || pal.primary || '#1d4ed8';
+  const sec = resolved.customColors?.secondary || pal.secondary || '#334155';
+  const acc = resolved.customColors?.accent || pal.accent || '#d97706';
+
+  document.getElementById('thmPrimaryPicker').value = p;
+  document.getElementById('thmPrimaryHex').value = p;
+  document.getElementById('thmSecondaryPicker').value = sec;
+  document.getElementById('thmSecondaryHex').value = sec;
+  document.getElementById('thmAccentPicker').value = acc;
+  document.getElementById('thmAccentHex').value = acc;
+}
+
+function syncColorText(which) {
+  document.getElementById(`thm${which}Hex`).value = document.getElementById(`thm${which}Picker`).value;
+}
+
+function syncColorPicker(which) {
+  const val = document.getElementById(`thm${which}Hex`).value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+    document.getElementById(`thm${which}Picker`).value = val;
+  }
+}
+
+function onThemeSelectChange() {
+  const tid = document.getElementById('thmSelect').value;
+  const themeObj = (state.availableThemes || []).find(t => t.id === tid);
+  if (!themeObj) return;
+  const mode = resolveEffectiveColorMode(document.getElementById('thmMode').value);
+  const pal = themeObj[mode] || themeObj.light;
+  document.getElementById('thmPrimaryPicker').value = pal.primary;
+  document.getElementById('thmPrimaryHex').value = pal.primary;
+  document.getElementById('thmSecondaryPicker').value = pal.secondary;
+  document.getElementById('thmSecondaryHex').value = pal.secondary;
+  document.getElementById('thmAccentPicker').value = pal.accent;
+  document.getElementById('thmAccentHex').value = pal.accent;
+  previewThemeLive();
+}
+
+function handleLogoFileUpload(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (file.size > 250 * 1024) {
+    return toast('Logo image must be under 250KB', true);
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById('thmLogoUrl').value = reader.result;
+    previewThemeLive();
+  };
+  reader.readAsDataURL(file);
+}
+
+function collectThemeFormValues() {
+  const tid = document.getElementById('thmSelect').value;
+  const themeObj = (state.availableThemes || []).find(t => t.id === tid) || state.theme?.theme;
+  return {
+    themeId: tid,
+    mode: document.getElementById('thmMode').value,
+    displayName: document.getElementById('thmDisplayName').value.trim(),
+    logoUrl: document.getElementById('thmLogoUrl').value.trim(),
+    customColors: {
+      primary: document.getElementById('thmPrimaryHex').value.trim(),
+      secondary: document.getElementById('thmSecondaryHex').value.trim(),
+      accent: document.getElementById('thmAccentHex').value.trim()
+    },
+    theme: themeObj
+  };
+}
+
+function previewThemeLive() {
+  const draft = collectThemeFormValues();
+  applyThemeTokens(draft, draft.mode, false);
+}
+
+async function saveBusinessTheme() {
+  try {
+    const draft = collectThemeFormValues();
+    for (const [k, v] of Object.entries(draft.customColors)) {
+      if (v && !/^#[0-9a-fA-F]{6}$/.test(v)) {
+        return toast(`Invalid hex color for ${k} (expected #RRGGBB)`, true);
+      }
+    }
+    const res = await api('/api/settings/theme', {
+      method: 'PUT',
+      body: JSON.stringify({
+        themeId: draft.themeId,
+        mode: draft.mode,
+        displayName: draft.displayName,
+        logoUrl: draft.logoUrl,
+        customColors: draft.customColors
+      })
+    });
+    state.theme = res.theme;
+    const bizId = state.business?.id || 'default';
+    localStorage.setItem('bm_theme_mode_' + bizId, res.theme.mode);
+    applyThemeTokens(state.theme, res.theme.mode, false);
+    document.getElementById('activeBizName').textContent = res.theme.displayName;
+    toast('Business brand & theme saved');
+  } catch (err) { toast(err.message, true); }
+}
+
+async function resetBusinessTheme() {
+  const res = await api('/api/settings/theme', {
+    method: 'PUT',
+    body: JSON.stringify({ resetToDefault: true })
+  });
+  state.theme = res.theme;
+  const bizId = state.business?.id || 'default';
+  localStorage.setItem('bm_theme_mode_' + bizId, res.theme.mode);
+  populateThemeForm(state.theme);
+  applyThemeTokens(state.theme, res.theme.mode, false);
+  toast('Theme reset to industry default');
 }
 
 async function saveGeneralSettings() {
@@ -1239,7 +1598,13 @@ async function downloadCsv(path, filename) {
   a.click();
 }
 
-// Boot
+// Boot & System color scheme listener
+if (window.matchMedia) {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state.user) applyThemeTokens(state.theme, null, state.currentSection === 'superadmin');
+  });
+}
+
 (async () => {
   if (state.token || state.apiKey) {
     try { await bootAuthenticatedApp(); } catch (_) { logoutAuth(); }

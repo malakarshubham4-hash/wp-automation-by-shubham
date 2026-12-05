@@ -78,18 +78,18 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-head">
         <div class="brand-lockup">
-          <div class="brand-emblem" style="width:38px;height:38px">
-            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="#d4af37"/>
-              <rect x="14" y="24" width="36" height="28" rx="9" stroke="#f5d77a" stroke-width="3" fill="#121218"/>
-              <circle cx="25" cy="36" r="3.5" fill="#f5d77a"/>
-              <circle cx="39" cy="36" r="3.5" fill="#f5d77a"/>
-              <path d="M24 44H40" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
+          <div id="sidebarBrandEmblem" class="brand-emblem" style="width:40px;height:40px">
+            <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="currentColor"/>
+              <rect x="14" y="24" width="36" height="28" rx="9" stroke="currentColor" stroke-width="3"/>
+              <circle cx="25" cy="36" r="3.5" fill="currentColor"/>
+              <circle cx="39" cy="36" r="3.5" fill="currentColor"/>
+              <path d="M24 44H40" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
             </svg>
           </div>
-          <div>
-            <div class="brand-title" style="font-size:15px">BOT MAHARAJ</div>
-            <div class="brand-tagline" style="font-size:10px">Aapka Business, Ab Smart!</div>
+          <div style="min-width:0">
+            <div id="sidebarBrandTitle" class="brand-title">BOT MAHARAJ</div>
+            <div id="sidebarBrandTagline" class="brand-tagline">Aapka Business, Ab Smart!</div>
           </div>
         </div>
       </div>
@@ -129,12 +129,13 @@
       </nav>
 
       <div class="sidebar-foot">
-        <div id="userSummaryName" style="font-weight:700;color:var(--gold-bright)">-</div>
-        <div id="userSummaryRole" class="muted">-</div>
+        <div id="userSummaryName" style="font-weight:700;color:var(--bm-sidebar-active-text)">-</div>
+        <div id="userSummaryRole" class="muted" style="color:var(--bm-sidebar-muted)">-</div>
         <div class="btn-row" style="margin-top:8px">
           <button class="small secondary" onclick="location.href='/docs.html'">API Docs</button>
           <button class="small danger" onclick="logoutAuth()">Sign Out</button>
         </div>
+        <div class="powered-pill">Powered by BOT MAHARAJ</div>
       </div>
     </aside>
 
@@ -142,8 +143,8 @@
       <header class="topbar">
         <div class="topbar-left">
           <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">Menu</button>
-          <div>
-            <strong id="activeBizName" style="color:var(--gold-bright)">Workspace</strong>
+          <div style="min-width:0">
+            <strong id="activeBizName" style="color:var(--bm-primary);font-size:16px">Workspace</strong>
             <span id="activeBizType" class="pill" style="margin-left:8px">-</span>
           </div>
         </div>
@@ -151,6 +152,11 @@
           <div id="superAdminTenantPicker" class="hidden" style="display:flex;align-items:center;gap:8px">
             <span class="muted">Active Tenant:</span>
             <select id="tenantSwitchSelect" style="width:auto;margin:0;padding:6px 10px" onchange="switchTenant(this.value)"></select>
+          </div>
+          <div class="mode-switch" role="group" aria-label="Color Mode">
+            <button id="modeLightBtn" type="button" onclick="setThemeModeQuick('light')">Light</button>
+            <button id="modeDarkBtn" type="button" onclick="setThemeModeQuick('dark')">Dark</button>
+            <button id="modeSystemBtn" type="button" onclick="setThemeModeQuick('system')">System</button>
           </div>
           <span id="topWaBadge" class="pill">WA: Checking...</span>
           <button class="small outline" onclick="refreshCurrentSection()">Refresh</button>
@@ -187,14 +193,39 @@
               <h2>All Businesses & Modules</h2>
               <div id="saBusinessesList" class="list"></div>
             </div>
+            <div class="card span12">
+              <div class="item-head" style="margin-bottom:10px">
+                <div>
+                  <h2>Platform Theme Governance</h2>
+                  <p class="muted" style="margin:0">Enable/disable industry themes, set default category mappings, and preview themes.</p>
+                </div>
+                <button class="small" onclick="saSaveThemeConfig()">Save Platform Theme Rules</button>
+              </div>
+              <div class="grid">
+                <div class="span7">
+                  <h3>Available Themes</h3>
+                  <div id="saThemesGrid" class="theme-grid"></div>
+                </div>
+                <div class="span5">
+                  <h3>Default Theme by Business Category</h3>
+                  <div id="saCategoryThemeMap" class="list"></div>
+                  <label style="margin-top:10px">Default Color Mode for New Businesses</label>
+                  <select id="saDefaultThemeMode">
+                    <option value="light">Light Mode (Recommended)</option>
+                    <option value="dark">Dark Mode</option>
+                    <option value="system">System Preference</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
         <!-- 1. OVERVIEW -->
         <section id="sec-overview" class="section-view">
-          <h1 class="page-title">Overview</h1>
-          <p class="page-sub">Real-time WhatsApp operations, pending approvals, and customer flow performance.</p>
-          <div class="grid" style="margin-bottom:16px">
+          <h1 class="page-title" id="overviewTitle">Overview</h1>
+          <p class="page-sub" id="overviewSub">Real-time WhatsApp operations, pending approvals, and customer flow performance.</p>
+          <div class="grid" id="overviewKpiGrid" style="margin-bottom:16px">
             <div class="card span3"><div class="kpi-label">Total Contacts</div><div class="kpi-value" id="ovContacts">0</div><div class="kpi-foot">CRM records</div></div>
             <div class="card span3"><div class="kpi-label">Messages</div><div class="kpi-value" id="ovMessages">0</div><div class="kpi-foot" id="ovInOut">0 in / 0 out</div></div>
             <div class="card span3"><div class="kpi-label">Pending Approvals</div><div class="kpi-value" id="ovPending">0</div><div class="kpi-foot" id="ovPendingBreak">0 apt · 0 ord · 0 bkg</div></div>
@@ -396,6 +427,7 @@
               <label>Veg / Non-Veg</label>
               <select id="prdVeg"><option value="veg">Veg</option><option value="non-veg">Non-Veg</option><option value="unknown">Not Applicable</option></select>
               <label>Description</label><input id="prdDesc" placeholder="Rich tomato-butter gravy" />
+              <label>Aliases (comma separated, optional)</label><input id="prdAliases" placeholder="butter paneer, paneer butter" />
               <label>Special Offer</label><input id="prdOffer" placeholder="e.g. 10% OFF" />
               <label><input id="prdAvail" type="checkbox" checked /> Available for ordering</label>
               <button onclick="saveProduct()">Save Item</button>
@@ -550,8 +582,34 @@
           <h1 class="page-title">Business Settings</h1>
           <p class="page-sub">Configure business identity, address, slot schedule, optional AI escalation, and Google Sheets/Webhooks.</p>
           <div class="grid">
+            <div class="card span6 card-accent">
+              <h2>Brand &amp; Industry Theme Customization</h2>
+              <p class="muted">Customize your business logo, display name, theme preset, colors, and Light/Dark preference.</p>
+              <label>Business Display Name</label><input id="thmDisplayName" placeholder="e.g. Shivam Restaurant" />
+              <label>Business Logo URL (or upload image below)</label><input id="thmLogoUrl" placeholder="https://... or upload image" oninput="previewThemeLive()" />
+              <input id="thmLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="handleLogoFileUpload(event)" />
+              <label>Industry Theme</label>
+              <select id="thmSelect" onchange="onThemeSelectChange()"></select>
+              <label>Color Mode</label>
+              <select id="thmMode" onchange="previewThemeLive()">
+                <option value="light">Light Mode</option>
+                <option value="dark">Dark Mode</option>
+                <option value="system">System Preference</option>
+              </select>
+              <div class="grid" style="gap:10px">
+                <div class="span4"><label>Primary Color</label><input id="thmPrimaryPicker" type="color" onchange="syncColorText('Primary');previewThemeLive()" /><input id="thmPrimaryHex" placeholder="#c8522b" oninput="syncColorPicker('Primary');previewThemeLive()" /></div>
+                <div class="span4"><label>Secondary Color</label><input id="thmSecondaryPicker" type="color" onchange="syncColorText('Secondary');previewThemeLive()" /><input id="thmSecondaryHex" placeholder="#4a2518" oninput="syncColorPicker('Secondary');previewThemeLive()" /></div>
+                <div class="span4"><label>Accent Color</label><input id="thmAccentPicker" type="color" onchange="syncColorText('Accent');previewThemeLive()" /><input id="thmAccentHex" placeholder="#d97706" oninput="syncColorPicker('Accent');previewThemeLive()" /></div>
+              </div>
+              <div class="btn-row" style="margin-top:8px">
+                <button type="button" onclick="saveBusinessTheme()">Save Brand &amp; Theme</button>
+                <button type="button" class="outline" onclick="previewThemeLive()">Live Preview</button>
+                <button type="button" class="secondary" onclick="confirmAction('Reset theme and colors back to your business category default?', () => resetBusinessTheme())">Reset to Default</button>
+              </div>
+            </div>
+
             <div class="card span6">
-              <h2>Business Profile & Bot Identity</h2>
+              <h2>Business Profile &amp; Bot Identity</h2>
               <label>Business Name</label><input id="setBizName" />
               <label>Bot Name</label><input id="setBotName" />
               <label>Business Address</label><input id="setAddress" placeholder="Full clinic/restaurant address" />

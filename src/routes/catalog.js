@@ -3,6 +3,14 @@ const db = require('../db/client');
 const repo = require('../db/repositories');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { BUSINESS_PRESETS, CONVERSATION_FLOWS } = require('../config/presets');
+const {
+  THEMES,
+  isValidHexColor,
+  isValidLogoUrl,
+  getPlatformThemeSettings,
+  defaultThemeIdForCategory,
+  resolveBusinessTheme
+} = require('../config/themes');
 const { todaySlots } = require('../utils/datetime');
 const { makeId, csvEscape } = require('../utils/text');
 
@@ -160,12 +168,19 @@ router.post('/api/presets/apply', requireAuth, requireRole('business_admin'), as
         [makeId('tpl'), req.tenantId, tpl.id, tpl.name, tpl.text]
       );
     }
+    const sysRes = await tx.query("SELECT value FROM system_settings WHERE key = 'platform'");
+    const platformCfg = sysRes.rows[0]?.value || {};
+    const mappedThemeId = defaultThemeIdForCategory(presetId, platformCfg);
     const nextSettings = {
       ...(biz?.settings || {}),
       businessType: presetId,
       businessTypeName: preset.name,
       availableSlotsWeekday: preset.slots?.weekday || biz?.settings?.availableSlotsWeekday,
-      availableSlotsWeekend: preset.slots?.weekend || biz?.settings?.availableSlotsWeekend
+      availableSlotsWeekend: preset.slots?.weekend || biz?.settings?.availableSlotsWeekend,
+      theme: {
+        ...(biz?.settings?.theme || {}),
+        themeId: mappedThemeId
+      }
     };
     await tx.query(
       `UPDATE businesses SET business_type = $2, settings = $3::jsonb, updated_at = NOW() WHERE id = $1`,
@@ -203,6 +218,112 @@ router.post('/api/quick-setup', requireAuth, requireRole('business_admin'), asyn
     [req.tenantId, nextSettings.businessName, businessType, JSON.stringify(nextSettings)]
   );
   return res.json({ ok: true, message: 'Quick setup applied', settings: nextSettings, preset: preset.name });
+});
+
+// === BUSINESS THEME & BRANDING ===
+router.get('/api/themes', requireAuth, async (req, res) => {
+  const [biz, sysRes] = await Promise.all([
+    repo.getBusinessById(req.tenantId),
+    db.query("SELECT value FROM system_settings WHERE key = 'platform'")
+  ]);
+  const platformConfig = sysRes.rows[0]?.value || {};
+  const themeSettings = getPlatformThemeSettings(platformConfig);
+  const resolved = resolveBusinessTheme(biz, platformConfig);
+  const availableThemes = Object.values(THEMES).filter(t => themeSettings.enabledThemes[t.id] !== false);
+  return res.json({ ok: true, theme: resolved, availableThemes });
+});
+
+router.put('/api/settings/theme', requireAuth, requireRole('business_admin'), async (req, res) => {
+  const [biz, sysRes] = await Promise.all([
+    repo.getBusinessById(req.tenantId),
+    db.query("SELECT value FROM system_settings WHERE key = 'platform'")
+  ]);
+  if (!biz) return res.status(404).json({ ok: false, error: 'Business not found' });
+
+  const platformConfig = sysRes.rows[0]?.value || {};
+  const { enabledThemes, defaultMode } = getPlatformThemeSettings(platformConfig);
+
+  if (req.body?.resetToDefault) {
+    const defaultId = defaultThemeIdForCategory(biz.business_type, platformConfig);
+    const nextSettings = {
+      ...(biz.settings || {}),
+      theme: {
+        themeId: defaultId,
+        mode: defaultMode,
+        displayName: biz.name,
+        logoUrl: '',
+        customColors: {}
+      },
+      updatedAt: new Date().toISOString()
+    };
+    await db.query('UPDATE businesses SET settings = $2::jsonb, updated_at = NOW() WHERE id = $1', [req.tenantId, JSON.stringify(nextSettings)]);
+    const updatedBiz = await repo.getBusinessById(req.tenantId);
+    return res.json({ ok: true, theme: resolveBusinessTheme(updatedBiz, platformConfig) });
+  }
+
+  const prevTheme = biz.settings?.theme || {};
+  const requestedId = req.body?.themeId !== undefined ? String(req.body.themeId).trim() : (prevTheme.themeId || defaultThemeIdForCategory(biz.business_type, platformConfig));
+  if (!THEMES[requestedId] || enabledThemes[requestedId] === false) {
+    return res.status(400).json({ ok: false, error: 'Selected theme is invalid or disabled by Super Admin' });
+  }
+
+  const mode = req.body?.mode !== undefined ? String(req.body.mode).toLowerCase() : (prevTheme.mode || defaultMode);
+  if (!['light', 'dark', 'system'].includes(mode)) {
+    return res.status(400).json({ ok: false, error: 'Theme mode must be light, dark, or system' });
+  }
+
+  const displayName = req.body?.displayName !== undefined
+    ? String(req.body.displayName).trim().slice(0, 80)
+    : (prevTheme.displayName || biz.name);
+
+  const logoUrl = req.body?.logoUrl !== undefined ? String(req.body.logoUrl).trim() : (prevTheme.logoUrl || '');
+  if (!isValidLogoUrl(logoUrl)) {
+    return res.status(400).json({ ok: false, error: 'Invalid logo URL. Use https://, http://, or a valid base64 PNG/JPEG/WEBP/SVG image.' });
+  }
+
+  const rawColors = req.body?.customColors !== undefined ? (req.body.customColors || {}) : (prevTheme.customColors || {});
+  const customColors = {};
+  for (const key of ['primary', 'secondary', 'accent']) {
+    if (rawColors[key]) {
+      if (!isValidHexColor(rawColors[key])) {
+        return res.status(400).json({ ok: false, error: `Invalid hex color for ${key}. Expected #RRGGBB.` });
+      }
+      customColors[key] = rawColors[key].trim();
+    }
+  }
+
+  const nextSettings = {
+    ...(biz.settings || {}),
+    businessName: displayName || biz.settings?.businessName || biz.name,
+    theme: {
+      themeId: requestedId,
+      mode,
+      displayName: displayName || biz.name,
+      logoUrl,
+      customColors
+    },
+    updatedAt: new Date().toISOString()
+  };
+
+  await db.query(
+    'UPDATE businesses SET name = $2, settings = $3::jsonb, updated_at = NOW() WHERE id = $1',
+    [req.tenantId, nextSettings.businessName || biz.name, JSON.stringify(nextSettings)]
+  );
+
+  await repo.writeAuditLog({
+    businessId: req.tenantId,
+    userId: req.auth.userId,
+    userEmail: req.auth.email,
+    userRole: req.auth.role,
+    action: 'settings.theme.update',
+    resourceType: 'business',
+    resourceId: req.tenantId,
+    details: { themeId: requestedId, mode, hasCustomColors: Object.keys(customColors).length > 0 },
+    ipAddress: req.ip
+  });
+
+  const updatedBiz = await repo.getBusinessById(req.tenantId);
+  return res.json({ ok: true, theme: resolveBusinessTheme(updatedBiz, platformConfig) });
 });
 
 router.get('/api/settings', requireAuth, async (req, res) => {

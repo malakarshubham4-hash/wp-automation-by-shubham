@@ -5,6 +5,7 @@ const repo = require('../db/repositories');
 const { signToken, requireAuth } = require('../middleware/auth');
 const { authLimiter } = require('../middleware/security');
 const { makeId } = require('../utils/text');
+const { THEMES, resolveBusinessTheme, getPlatformThemeSettings } = require('../config/themes');
 
 const router = express.Router();
 
@@ -162,6 +163,12 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   const business = req.tenantId ? await repo.getBusinessById(req.tenantId) : null;
   const modules = req.tenantId ? await repo.getBusinessModules(req.tenantId) : {};
+  const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'");
+  const platformConfig = sysRes.rows[0]?.value || {};
+  const themeSettings = getPlatformThemeSettings(platformConfig);
+  const resolvedTheme = resolveBusinessTheme(business, platformConfig);
+  const enabledCatalog = Object.values(THEMES).filter(t => themeSettings.enabledThemes[t.id] !== false);
+
   return res.json({
     ok: true,
     user: {
@@ -179,7 +186,9 @@ router.get('/me', requireAuth, async (req, res) => {
       status: business.status,
       subscriptionPlan: business.subscription_plan
     } : null,
-    modules
+    modules,
+    theme: resolvedTheme,
+    availableThemes: enabledCatalog
   });
 });
 

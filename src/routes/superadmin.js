@@ -5,6 +5,7 @@ const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { ALL_MODULES } = require('../config/presets');
+const { THEMES, getPlatformThemeSettings, resolveBusinessTheme, isValidHexColor } = require('../config/themes');
 const { makeId } = require('../utils/text');
 
 const router = express.Router();
@@ -233,6 +234,77 @@ router.get('/whatsapp', async (req, res) => {
     ...waManager.getPublicStatus(b.id)
   }));
   return res.json({ ok: true, connections });
+});
+
+router.get('/themes', async (req, res) => {
+  const r = await db.query("SELECT value FROM system_settings WHERE key = 'platform'");
+  const platformConfig = r.rows[0]?.value || {};
+  const themeSettings = getPlatformThemeSettings(platformConfig);
+  return res.json({
+    ok: true,
+    themes: Object.values(THEMES),
+    ...themeSettings
+  });
+});
+
+router.put('/themes', async (req, res) => {
+  const r = await db.query("SELECT value FROM system_settings WHERE key = 'platform'");
+  const current = r.rows[0]?.value || {};
+  const currentThemeSettings = getPlatformThemeSettings(current);
+
+  const enabledThemes = { ...currentThemeSettings.enabledThemes };
+  if (req.body?.enabledThemes && typeof req.body.enabledThemes === 'object') {
+    for (const [k, v] of Object.entries(req.body.enabledThemes)) {
+      if (THEMES[k]) enabledThemes[k] = !!v;
+    }
+  }
+  // Never allow disabling every single theme
+  if (!Object.values(enabledThemes).some(Boolean)) {
+    enabledThemes.business = true;
+  }
+
+  const defaultThemeByCategory = { ...currentThemeSettings.defaultThemeByCategory };
+  if (req.body?.defaultThemeByCategory && typeof req.body.defaultThemeByCategory === 'object') {
+    for (const [cat, tid] of Object.entries(req.body.defaultThemeByCategory)) {
+      if (THEMES[tid]) defaultThemeByCategory[cat] = tid;
+    }
+  }
+
+  const defaultThemeMode = ['light', 'dark', 'system'].includes(req.body?.defaultMode)
+    ? req.body.defaultMode
+    : currentThemeSettings.defaultMode;
+
+  const next = {
+    ...current,
+    enabledThemes,
+    defaultThemeByCategory,
+    defaultThemeMode,
+    updatedAt: new Date().toISOString()
+  };
+
+  await db.query(
+    `INSERT INTO system_settings (key, value, updated_at) VALUES ('platform', $1::jsonb, NOW())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+    [JSON.stringify(next)]
+  );
+
+  await repo.writeAuditLog({
+    businessId: null,
+    userId: req.auth.userId,
+    userEmail: req.auth.email,
+    userRole: req.auth.role,
+    action: 'superadmin.themes.update',
+    resourceType: 'system_settings',
+    resourceId: 'platform',
+    details: { enabledThemes, defaultThemeByCategory, defaultThemeMode },
+    ipAddress: req.ip
+  });
+
+  return res.json({
+    ok: true,
+    themes: Object.values(THEMES),
+    ...getPlatformThemeSettings(next)
+  });
 });
 
 router.get('/config', async (req, res) => {
