@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { csvEscape } = require('../utils/text');
 const { normalizeSlot, slotsForDate } = require('../utils/datetime');
 
@@ -55,7 +55,7 @@ function buildStaffDecisionMessage({ lang, kind, name, date, time, status, setti
 }
 
 // === DENTAL / CLINIC APPOINTMENTS ===
-router.get('/appointments', requireAuth, async (req, res) => {
+router.get('/appointments', requireAuth, requireModule('appointments'), async (req, res) => {
   const params = [req.tenantId];
   let sql = 'SELECT * FROM appointments WHERE business_id = $1';
   if (req.query.status) {
@@ -71,7 +71,7 @@ router.get('/appointments', requireAuth, async (req, res) => {
   return res.json({ ok: true, appointments: r.rows });
 });
 
-router.get('/appointments/slots', requireAuth, async (req, res) => {
+router.get('/appointments/slots', requireAuth, requireModule('appointments'), async (req, res) => {
   const date = String(req.query.date || '').trim();
   const biz = await repo.getBusinessById(req.tenantId);
   const booked = date ? await repo.getBookedAppointmentSlots(req.tenantId, date) : [];
@@ -79,7 +79,7 @@ router.get('/appointments/slots', requireAuth, async (req, res) => {
   return res.json({ ok: true, date, available, booked });
 });
 
-router.post('/appointments', requireAuth, requireRole('staff'), async (req, res) => {
+router.post('/appointments', requireAuth, requireModule('appointments'), requireRole('staff'), async (req, res) => {
   const patientName = String(req.body?.patientName || req.body?.name || '').trim();
   const patientPhone = String(req.body?.patientPhone || req.body?.phone || '').trim();
   const problemService = String(req.body?.problemService || req.body?.concern || '').trim();
@@ -105,7 +105,7 @@ router.post('/appointments', requireAuth, requireRole('staff'), async (req, res)
   return res.status(201).json({ ok: true, appointment: apt });
 });
 
-router.put('/appointments/:id/status', requireAuth, requireRole('staff'), async (req, res) => {
+router.put('/appointments/:id/status', requireAuth, requireModule('appointments'), requireRole('staff'), async (req, res) => {
   const status = String(req.body?.status || '').toLowerCase();
   if (!ALLOWED_STATUSES.has(status)) {
     return res.status(400).json({ ok: false, error: 'Invalid appointment status' });
@@ -167,7 +167,7 @@ router.put('/appointments/:id/status', requireAuth, requireRole('staff'), async 
 });
 
 // === GENERAL BOOKINGS (Backward-compatible /api/bookings) ===
-router.get('/bookings', requireAuth, async (req, res) => {
+router.get('/bookings', requireAuth, requireModule('bookings'), async (req, res) => {
   const params = [req.tenantId];
   let sql = 'SELECT * FROM bookings WHERE business_id = $1';
   if (req.query.status) {
@@ -191,7 +191,7 @@ router.get('/bookings', requireAuth, async (req, res) => {
   return res.json({ ok: true, bookings });
 });
 
-router.put('/bookings/:id', requireAuth, requireRole('staff'), async (req, res) => {
+router.put('/bookings/:id', requireAuth, requireModule('bookings'), requireRole('staff'), async (req, res) => {
   const status = String(req.body?.status || '').toLowerCase();
   if (status && !ALLOWED_STATUSES.has(status)) {
     return res.status(400).json({ ok: false, error: 'Invalid booking status' });

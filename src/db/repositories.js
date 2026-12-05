@@ -25,7 +25,9 @@ async function isModuleEnabled(businessId, moduleKey) {
     'SELECT enabled FROM business_modules WHERE business_id = $1 AND module_key = $2',
     [businessId, moduleKey]
   );
-  if (!res.rows.length) return false;
+  if (!res.rows.length) {
+    return moduleKey === 'whatsapp_automation';
+  }
   return !!res.rows[0].enabled;
 }
 
@@ -47,6 +49,11 @@ async function createBusiness({
   slug,
   businessType = 'freelancer',
   subscriptionPlan = 'pro',
+  phone = '',
+  email = '',
+  address = '',
+  description = '',
+  timezone = 'Asia/Kolkata',
   settings = {}
 }) {
   const id = makeId('biz');
@@ -70,10 +77,10 @@ async function createBusiness({
     tone: 'professional',
     businessType,
     businessTypeName: preset.name,
-    businessAddress: '',
+    businessAddress: address || '',
     googleMapsLink: '',
     slotsEnabled: true,
-    timezone: 'Asia/Kolkata',
+    timezone: timezone || 'Asia/Kolkata',
     availableSlotsWeekday: preset.slots.weekday,
     availableSlotsWeekend: preset.slots.weekend,
     availableSlots: preset.slots.weekday,
@@ -93,14 +100,21 @@ async function createBusiness({
 
   await db.withTransaction(async tx => {
     await tx.query(
-      `INSERT INTO businesses (id, slug, name, business_type, status, subscription_plan, subscription_status, settings, integrations, sheet_token)
-       VALUES ($1, $2, $3, $4, 'active', $5, 'active', $6::jsonb, $7::jsonb, $8)`,
+      `INSERT INTO businesses (
+         id, slug, name, business_type, status, subscription_plan, subscription_status,
+         phone, email, address, description, timezone, settings, integrations, sheet_token
+       ) VALUES ($1, $2, $3, $4, 'active', $5, 'active', $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13)`,
       [
         id,
         finalSlug,
         name,
         businessType,
         subscriptionPlan,
+        phone || '',
+        email || '',
+        address || '',
+        description || '',
+        timezone || 'Asia/Kolkata',
         JSON.stringify(mergedSettings),
         JSON.stringify({ googleSheetsWebhook: '', zapierWebhook: '', makeWebhook: '' }),
         sheetToken

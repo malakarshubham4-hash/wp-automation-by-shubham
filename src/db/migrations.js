@@ -389,6 +389,92 @@ const MIGRATIONS = [
     sql: `
       ALTER TABLE products ADD COLUMN IF NOT EXISTS aliases JSONB NOT NULL DEFAULT '[]'::jsonb;
     `
+  },
+  {
+    id: '004_saas_superadmin_upgrades',
+    sql: `
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT '';
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata';
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS logo_url TEXT NOT NULL DEFAULT '';
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS subscription_expires_at TIMESTAMPTZ;
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS assigned_owner_id TEXT;
+      ALTER TABLE businesses ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS login_id TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT NOT NULL DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_login_id
+        ON users(LOWER(login_id))
+        WHERE login_id IS NOT NULL AND login_id <> '';
+
+      CREATE TABLE IF NOT EXISTS user_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        jti TEXT NOT NULL UNIQUE,
+        ip_address TEXT NOT NULL DEFAULT '',
+        user_agent TEXT NOT NULL DEFAULT '',
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
+        revoked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, revoked_at);
+
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_pw_reset_user ON password_reset_tokens(user_id, expires_at DESC);
+
+      CREATE TABLE IF NOT EXISTS admin_access_sessions (
+        id TEXT PRIMARY KEY,
+        super_admin_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        reason TEXT NOT NULL DEFAULT 'Platform support & diagnostics',
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '60 minutes'),
+        ended_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS idx_admin_access_sa ON admin_access_sessions(super_admin_id, ended_at);
+
+      CREATE TABLE IF NOT EXISTS owner_notifications (
+        id TEXT PRIMARY KEY,
+        business_id TEXT REFERENCES businesses(id) ON DELETE CASCADE,
+        user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL DEFAULT 'system',
+        recipient TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'recorded',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_owner_notifications_biz ON owner_notifications(business_id, created_at DESC);
+
+      INSERT INTO business_modules (business_id, module_key, enabled)
+      SELECT id, 'whatsapp_automation', TRUE FROM businesses
+      ON CONFLICT (business_id, module_key) DO NOTHING;
+
+      UPDATE businesses b
+      SET assigned_owner_id = (
+        SELECT u.id FROM users u
+        WHERE u.business_id = b.id AND u.role_key = 'business_admin' AND u.deleted_at IS NULL
+        ORDER BY u.created_at ASC LIMIT 1
+      )
+      WHERE b.assigned_owner_id IS NULL;
+    `
   }
 ];
 

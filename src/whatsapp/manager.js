@@ -433,6 +433,12 @@ class WhatsAppManager {
 
   getPublicStatus(businessId) {
     const s = this.getTenantState(businessId);
+    let reconnectStatus = 'idle';
+    if (s.connection === 'open') reconnectStatus = 'connected';
+    else if (s.reconnectTimer) reconnectStatus = 'scheduled';
+    else if (s.reconnectAttempts >= 5) reconnectStatus = 'max_retries';
+    else if (s.connection === 'starting' || s.connection === 'qr') reconnectStatus = 'awaiting_scan';
+
     return {
       businessId,
       connection: s.connection,
@@ -442,6 +448,7 @@ class WhatsAppManager {
       lastConnectedAt: s.lastConnectedAt,
       lastError: s.lastError,
       reconnectAttempts: s.reconnectAttempts,
+      reconnectStatus,
       hasSocket: !!s.sock,
       healthLogs: s.healthLogs || []
     };

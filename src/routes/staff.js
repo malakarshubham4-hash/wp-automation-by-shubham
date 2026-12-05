@@ -2,23 +2,26 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db/client');
 const repo = require('../db/repositories');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { makeId } = require('../utils/text');
 
 const router = express.Router();
 
-router.get('/', requireAuth, async (req, res) => {
+router.use(requireAuth, requireModule('staff'));
+
+router.get('/', async (req, res) => {
   const r = await db.query(
-    `SELECT id, email, name, role_key, active, last_login_at, created_at
-     FROM users WHERE business_id = $1 ORDER BY created_at DESC`,
+    `SELECT id, email, login_id, name, role_key, active, last_login_at, created_at
+     FROM users WHERE business_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC`,
     [req.tenantId]
   );
   return res.json({ ok: true, staff: r.rows });
 });
 
-router.post('/', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.post('/', requireRole('business_admin'), async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
+    const loginId = req.body?.loginId ? String(req.body.loginId).trim().toLowerCase() : null;
     const name = String(req.body?.name || '').trim();
     const password = String(req.body?.password || '');
     const roleKey = ['staff', 'viewer', 'business_admin'].includes(req.body?.role) ? req.body.role : 'staff';
@@ -27,17 +30,20 @@ router.post('/', requireAuth, requireRole('business_admin'), async (req, res) =>
       return res.status(400).json({ ok: false, error: 'Name, valid email, and password (min 8 chars) are required' });
     }
 
-    const exists = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+    const exists = await db.query(
+      'SELECT id FROM users WHERE LOWER(email) = $1 OR ($2::text IS NOT NULL AND LOWER(login_id) = $2)',
+      [email, loginId]
+    );
     if (exists.rows.length) {
-      return res.status(409).json({ ok: false, error: 'A user with this email already exists' });
+      return res.status(409).json({ ok: false, error: 'A user with this email or Login ID already exists' });
     }
 
     const id = makeId('usr');
     const hash = await bcrypt.hash(password, 10);
     await db.query(
-      `INSERT INTO users (id, business_id, email, name, password_hash, role_key, active)
-       VALUES ($1,$2,$3,$4,$5,$6,TRUE)`,
-      [id, req.tenantId, email, name, hash, roleKey]
+      `INSERT INTO users (id, business_id, email, login_id, name, password_hash, role_key, active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)`,
+      [id, req.tenantId, email, loginId, name, hash, roleKey]
     );
 
     await repo.writeAuditLog({
@@ -52,27 +58,48 @@ router.post('/', requireAuth, requireRole('business_admin'), async (req, res) =>
       ipAddress: req.ip
     });
 
-    return res.status(201).json({ ok: true, user: { id, email, name, role_key: roleKey, active: true } });
+    return res.status(201).json({ ok: true, user: { id, email, loginId: loginId || '', name, role_key: roleKey, active: true } });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
   }
 });
 
-router.put('/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
-  const target = await db.query('SELECT id, role_key FROM users WHERE id = $1 AND business_id = $2', [req.params.id, req.tenantId]);
+router.put('/:id', requireRole('business_admin'), async (req, res) => {
+  const target = await db.query(
+    'SELECT id, role_key, active FROM users WHERE id = $1 AND business_id = $2 AND deleted_at IS NULL',
+    [req.params.id, req.tenantId]
+  );
   if (!target.rows.length) return res.status(404).json({ ok: false, error: 'Staff member not found' });
 
   const nextRole = req.body?.role && ['staff', 'viewer', 'business_admin'].includes(req.body.role) ? req.body.role : null;
+  const nextActive = req.body?.active !== undefined ? !!req.body.active : target.rows[0].active;
+  const bumpTv = !nextActive || (nextRole && nextRole !== target.rows[0].role_key) ? 1 : 0;
+
   const upd = await db.query(
     `UPDATE users SET
       name = COALESCE($3, name),
       role_key = COALESCE($4, role_key),
       active = COALESCE($5, active),
+      token_version = token_version + $6,
       updated_at = NOW()
      WHERE id = $1 AND business_id = $2
-     RETURNING id, email, name, role_key, active`,
-    [req.params.id, req.tenantId, req.body?.name ?? null, nextRole, req.body?.active !== undefined ? !!req.body.active : null]
+     RETURNING id, email, login_id, name, role_key, active`,
+    [req.params.id, req.tenantId, req.body?.name ?? null, nextRole, req.body?.active !== undefined ? !!req.body.active : null, bumpTv]
   );
+  if (!nextActive) {
+    await db.query('UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [req.params.id]);
+  }
+  await repo.writeAuditLog({
+    businessId: req.tenantId,
+    userId: req.auth.userId,
+    userEmail: req.auth.email,
+    userRole: req.auth.role,
+    action: 'staff.update',
+    resourceType: 'user',
+    resourceId: req.params.id,
+    details: { role: nextRole, active: nextActive },
+    ipAddress: req.ip
+  });
   return res.json({ ok: true, user: upd.rows[0] });
 });
 

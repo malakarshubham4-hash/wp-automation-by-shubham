@@ -6,7 +6,7 @@ const db = require('../db/client');
 const env = require('../config/env');
 const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { uploadPdfMiddleware, uploadLimiter } = require('../middleware/security');
 const { extractMenuFromPdfBuffer } = require('../utils/pdf-menu');
 const { makeId } = require('../utils/text');
@@ -14,7 +14,7 @@ const { makeId } = require('../utils/text');
 const router = express.Router();
 
 // === PRODUCTS / RESTAURANT MENU ===
-router.get('/products', requireAuth, async (req, res) => {
+router.get('/products', requireAuth, requireModule('products'), async (req, res) => {
   const r = await db.query(
     'SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order ASC, category ASC, name ASC',
     [req.tenantId]
@@ -22,7 +22,7 @@ router.get('/products', requireAuth, async (req, res) => {
   return res.json({ ok: true, products: r.rows });
 });
 
-router.post('/products', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.post('/products', requireAuth, requireModule('products'), requireRole('business_admin'), async (req, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name) return res.status(400).json({ ok: false, error: 'Product name is required' });
 
@@ -66,7 +66,7 @@ router.post('/products', requireAuth, requireRole('business_admin'), async (req,
   return res.json({ ok: true, product, products: all.rows });
 });
 
-router.delete('/products/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.delete('/products/:id', requireAuth, requireModule('products'), requireRole('business_admin'), async (req, res) => {
   await db.query('DELETE FROM products WHERE id = $1 AND business_id = $2', [req.params.id, req.tenantId]);
   const all = await db.query('SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order ASC, category ASC, name ASC', [req.tenantId]);
   return res.json({ ok: true, products: all.rows });
@@ -76,6 +76,7 @@ router.delete('/products/:id', requireAuth, requireRole('business_admin'), async
 router.post(
   '/menu/pdf-upload',
   requireAuth,
+  requireModule('products'),
   requireRole('business_admin'),
   uploadLimiter,
   uploadPdfMiddleware.single('menuPdf'),
@@ -131,7 +132,7 @@ router.post(
   }
 );
 
-router.get('/menu/pdf-extractions', requireAuth, async (req, res) => {
+router.get('/menu/pdf-extractions', requireAuth, requireModule('products'), async (req, res) => {
   const r = await db.query(
     'SELECT * FROM pdf_extractions WHERE business_id = $1 ORDER BY created_at DESC LIMIT 20',
     [req.tenantId]
@@ -139,7 +140,7 @@ router.get('/menu/pdf-extractions', requireAuth, async (req, res) => {
   return res.json({ ok: true, extractions: r.rows });
 });
 
-router.post('/menu/pdf-extractions/:id/approve', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.post('/menu/pdf-extractions/:id/approve', requireAuth, requireModule('products'), requireRole('business_admin'), async (req, res) => {
   try {
     const extRes = await db.query(
       'SELECT * FROM pdf_extractions WHERE id = $1 AND business_id = $2',
@@ -210,7 +211,7 @@ router.post('/menu/pdf-extractions/:id/approve', requireAuth, requireRole('busin
 });
 
 // === ORDERS ===
-router.get('/orders', requireAuth, async (req, res) => {
+router.get('/orders', requireAuth, requireModule('orders'), async (req, res) => {
   const params = [req.tenantId];
   let sql = `SELECT o.*, u.name AS assigned_staff_name
              FROM orders o
@@ -225,7 +226,7 @@ router.get('/orders', requireAuth, async (req, res) => {
   return res.json({ ok: true, orders: r.rows });
 });
 
-router.put('/orders/:id/status', requireAuth, requireRole('staff'), async (req, res) => {
+router.put('/orders/:id/status', requireAuth, requireModule('orders'), requireRole('staff'), async (req, res) => {
   const allowed = new Set(['pending', 'accepted', 'rejected', 'preparing', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
   let status = String(req.body?.status || '').toLowerCase();
   // Backward-compatible alias: 'confirmed' -> 'accepted'
@@ -288,7 +289,7 @@ router.put('/orders/:id/status', requireAuth, requireRole('staff'), async (req, 
   return res.json({ ok: true, order, waNotified });
 });
 
-router.put('/orders/:id/notes', requireAuth, requireRole('staff'), async (req, res) => {
+router.put('/orders/:id/notes', requireAuth, requireModule('orders'), requireRole('staff'), async (req, res) => {
   const notes = String(req.body?.staffNotes || '').trim();
   const upd = await db.query(
     `UPDATE orders SET staff_notes = $3, updated_at = NOW() WHERE id = $1 AND business_id = $2 RETURNING *`,
@@ -298,7 +299,7 @@ router.put('/orders/:id/notes', requireAuth, requireRole('staff'), async (req, r
   return res.json({ ok: true, order: upd.rows[0] });
 });
 
-router.put('/orders/:id/assign', requireAuth, requireRole('staff'), async (req, res) => {
+router.put('/orders/:id/assign', requireAuth, requireModule('orders'), requireRole('staff'), async (req, res) => {
   const staffId = req.body?.staffId || null;
   if (staffId) {
     const uRes = await db.query('SELECT id FROM users WHERE id = $1 AND business_id = $2', [staffId, req.tenantId]);

@@ -438,9 +438,12 @@ const CATEGORY_THEME_MAP = {
   doctor: 'healthcare',
   clinic: 'healthcare',
   dental: 'healthcare',
+  dental_clinic: 'healthcare',
+  medical_clinic: 'healthcare',
   salon: 'beauty',
   realestate: 'property',
   tutor: 'education',
+  coaching: 'education',
   ecommerce: 'commerce',
   freelancer: 'business',
   other: 'business'
@@ -454,6 +457,7 @@ function isValidLogoUrl(val) {
   if (!val) return true;
   const s = String(val).trim();
   if (s.length > 500000) return false;
+  if (/^\/assets\/[a-zA-Z0-9._-]+$/i.test(s)) return true;
   if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return true;
   if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(s)) return true;
   return false;

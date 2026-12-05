@@ -4,40 +4,47 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>BOT MAHARAJ — Aapka Business, Ab Smart!</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/assets/favicon-192x192.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
 
+  <!-- LOADING SPLASH -->
+  <div id="appLoadingScreen" class="loading-splash hidden" role="status" aria-live="polite">
+    <img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ Logo" />
+    <div style="font-weight:800;letter-spacing:0.06em;color:#f5d77a">BOT MAHARAJ</div>
+    <div class="muted" style="color:#c9c3b4">Restoring secure workspace...</div>
+  </div>
+
   <!-- AUTH VIEW -->
   <section id="authShell" class="auth-shell">
     <div class="auth-card">
-      <div class="brand-lockup" style="margin-bottom:18px">
-        <div class="brand-emblem">
-          <svg width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="#d4af37"/>
-            <rect x="14" y="24" width="36" height="28" rx="9" stroke="#f5d77a" stroke-width="3" fill="#121218"/>
-            <circle cx="25" cy="36" r="3.5" fill="#f5d77a"/>
-            <circle cx="39" cy="36" r="3.5" fill="#f5d77a"/>
-            <path d="M24 44H40" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
-          </svg>
+      <div class="auth-hero">
+        <div class="auth-logo-wrap">
+          <img src="/assets/bot-maharaj-logo.jpg" alt="BOT MAHARAJ Official Logo" />
         </div>
-        <div>
-          <div class="brand-title">BOT MAHARAJ</div>
-          <div class="brand-tagline">Aapka Business, Ab Smart!</div>
-        </div>
+        <div class="auth-brand-title">BOT MAHARAJ</div>
+        <div class="auth-brand-tagline">Aapka Business, Ab Smart!</div>
       </div>
 
-      <div class="btn-row" style="margin-bottom:14px">
+      <div class="btn-row" style="justify-content:center;margin-bottom:14px">
         <button id="tabLoginBtn" class="small" type="button" onclick="toggleAuthMode('login')">Sign In</button>
         <button id="tabRegisterBtn" class="small secondary" type="button" onclick="toggleAuthMode('register')">Create Business</button>
         <button id="tabKeyBtn" class="small secondary" type="button" onclick="toggleAuthMode('apikey')">API Key</button>
+        <button id="tabResetBtn" class="small secondary" type="button" onclick="toggleAuthMode('reset')">Reset Password</button>
       </div>
 
       <form id="loginForm" onsubmit="handleLogin(event)">
-        <label for="loginEmail">Work Email</label>
-        <input id="loginEmail" type="email" placeholder="admin@botmaharaj.local" required />
+        <label for="loginEmail">Work Email or Login ID</label>
+        <input id="loginEmail" type="text" placeholder="owner@business.com or login_id" autocomplete="username" required />
         <label for="loginPassword">Password</label>
-        <input id="loginPassword" type="password" placeholder="Enter password" required />
+        <input id="loginPassword" type="password" placeholder="Enter password" autocomplete="current-password" required />
+        <div id="loginMfaGroup" class="hidden">
+          <label for="loginMfaCode">Authenticator MFA Code (6 digits)</label>
+          <input id="loginMfaCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+        </div>
         <button type="submit" style="width:100%">Sign In to Workspace</button>
       </form>
 
@@ -46,18 +53,21 @@
         <input id="regBizName" placeholder="e.g. Royal Smile Dental Clinic" required />
         <label for="regBizType">Business Category</label>
         <select id="regBizType">
-          <option value="doctor">Dental / Medical Clinic</option>
+          <option value="doctor">Dental Clinic</option>
+          <option value="medical_clinic">Medical Clinic</option>
           <option value="restaurant">Restaurant / Cafe</option>
           <option value="salon">Salon / Spa</option>
-          <option value="tutor">Coaching / Tutor Centre</option>
           <option value="realestate">Real Estate</option>
+          <option value="tutor">Coaching / Education</option>
           <option value="ecommerce">E-commerce Store</option>
-          <option value="freelancer">Other Service Business</option>
+          <option value="freelancer">Other Services</option>
         </select>
-        <label for="regName">Your Full Name</label>
+        <label for="regName">Owner Full Name</label>
         <input id="regName" placeholder="Owner / Admin Name" required />
-        <label for="regEmail">Email</label>
+        <label for="regEmail">Work Email</label>
         <input id="regEmail" type="email" placeholder="owner@clinic.com" required />
+        <label for="regLoginId">Preferred Login ID (optional)</label>
+        <input id="regLoginId" placeholder="e.g. royal_dental_admin" />
         <label for="regPassword">Password (min 8 chars)</label>
         <input id="regPassword" type="password" minlength="8" required />
         <button type="submit" style="width:100%">Create Business Account</button>
@@ -69,7 +79,15 @@
         <button type="submit" style="width:100%">Authenticate with API Key</button>
       </form>
 
-      <p id="authError" class="muted" style="color:#fca5a5;margin-top:10px"></p>
+      <form id="resetTokenForm" class="hidden" onsubmit="handleResetTokenSubmit(event)">
+        <label for="rstTokenInput">Reset Token (issued by Super Admin)</label>
+        <input id="rstTokenInput" placeholder="Paste one-time reset token" required />
+        <label for="rstNewPassInput">New Password (min 8 chars)</label>
+        <input id="rstNewPassInput" type="password" minlength="8" placeholder="New strong password" required />
+        <button type="submit" style="width:100%">Update Password &amp; Sign In</button>
+      </form>
+
+      <p id="authError" class="muted" style="color:#fca5a5;margin-top:10px;text-align:center"></p>
     </div>
   </section>
 
@@ -78,14 +96,8 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-head">
         <div class="brand-lockup">
-          <div id="sidebarBrandEmblem" class="brand-emblem" style="width:40px;height:40px">
-            <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="currentColor"/>
-              <rect x="14" y="24" width="36" height="28" rx="9" stroke="currentColor" stroke-width="3"/>
-              <circle cx="25" cy="36" r="3.5" fill="currentColor"/>
-              <circle cx="39" cy="36" r="3.5" fill="currentColor"/>
-              <path d="M24 44H40" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-            </svg>
+          <div id="sidebarBrandEmblem" class="brand-emblem brand-logo-box" style="width:42px;height:42px">
+            <img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />
           </div>
           <div style="min-width:0">
             <div id="sidebarBrandTitle" class="brand-title">BOT MAHARAJ</div>
@@ -96,36 +108,48 @@
 
       <nav class="nav-scroll" id="sidebarNav">
         <div id="superAdminNavGroup" class="hidden">
-          <div class="nav-group-label">Platform</div>
-          <button class="nav-btn" data-section="superadmin" onclick="navigate('superadmin', this)">Super Admin Console</button>
+          <div class="nav-group-label">Super Admin Control</div>
+          <button class="nav-btn" data-section="sa-overview" onclick="navigate('sa-overview', this)">Overview</button>
+          <button class="nav-btn" data-section="sa-businesses" onclick="navigate('sa-businesses', this)">Businesses</button>
+          <button class="nav-btn" data-section="sa-owners" onclick="navigate('sa-owners', this)">Business Owners</button>
+          <button class="nav-btn" data-section="sa-staff" onclick="navigate('sa-staff', this)">Staff Management</button>
+          <button class="nav-btn" data-section="sa-whatsapp" onclick="navigate('sa-whatsapp', this)">WhatsApp Connections</button>
+          <button class="nav-btn" data-section="sa-subscriptions" onclick="navigate('sa-subscriptions', this)">Subscriptions</button>
+          <button class="nav-btn" data-section="sa-modules" onclick="navigate('sa-modules', this)">Module Management</button>
+          <button class="nav-btn" data-section="sa-themes" onclick="navigate('sa-themes', this)">Theme Management</button>
+          <button class="nav-btn" data-section="sa-analytics" onclick="navigate('sa-analytics', this)">Analytics</button>
+          <button class="nav-btn" data-section="sa-audit" onclick="navigate('sa-audit', this)">Audit Logs</button>
+          <button class="nav-btn" data-section="sa-settings" onclick="navigate('sa-settings', this)">System Settings</button>
         </div>
 
-        <div class="nav-group-label">Command Center</div>
-        <button class="nav-btn active" data-section="overview" onclick="navigate('overview', this)">Overview</button>
-        <button class="nav-btn" data-section="whatsapp" onclick="navigate('whatsapp', this)">WhatsApp Connections</button>
-        <button class="nav-btn" data-section="inbox" data-module="inbox" onclick="navigate('inbox', this)">Shared Inbox</button>
+        <div id="businessNavWrapper">
+          <div class="nav-group-label">Command Center</div>
+          <button class="nav-btn active" data-section="overview" onclick="navigate('overview', this)">Overview</button>
+          <button class="nav-btn" data-section="whatsapp" onclick="navigate('whatsapp', this)">WhatsApp Connections</button>
+          <button class="nav-btn" data-section="inbox" data-module="inbox" onclick="navigate('inbox', this)">Shared Inbox</button>
 
-        <div class="nav-group-label">Customers & CRM</div>
-        <button class="nav-btn" data-section="contacts" data-module="crm" onclick="navigate('contacts', this)">Contacts / CRM</button>
-        <button class="nav-btn" data-section="leads" data-module="leads" onclick="navigate('leads', this)">Leads</button>
+          <div class="nav-group-label">Customers & CRM</div>
+          <button class="nav-btn" data-section="contacts" data-module="crm" onclick="navigate('contacts', this)">Contacts / CRM</button>
+          <button class="nav-btn" data-section="leads" data-module="leads" onclick="navigate('leads', this)">Leads</button>
 
-        <div class="nav-group-label">Operations</div>
-        <button class="nav-btn" data-section="appointments" data-module="appointments" onclick="navigate('appointments', this)">Appointments</button>
-        <button class="nav-btn" data-section="bookings" data-module="bookings" onclick="navigate('bookings', this)">Bookings</button>
-        <button class="nav-btn" data-section="orders" data-module="orders" onclick="navigate('orders', this)">Orders</button>
-        <button class="nav-btn" data-section="products" data-module="products" onclick="navigate('products', this)">Products / Menu</button>
+          <div class="nav-group-label">Operations</div>
+          <button class="nav-btn" data-section="appointments" data-module="appointments" onclick="navigate('appointments', this)">Appointments</button>
+          <button class="nav-btn" data-section="bookings" data-module="bookings" onclick="navigate('bookings', this)">Bookings</button>
+          <button class="nav-btn" data-section="orders" data-module="orders" onclick="navigate('orders', this)">Orders</button>
+          <button class="nav-btn" data-section="products" data-module="products" onclick="navigate('products', this)">Products / Menu</button>
 
-        <div class="nav-group-label">Knowledge & Automation</div>
-        <button class="nav-btn" data-section="faq" data-module="faq" onclick="navigate('faq', this)">FAQ</button>
-        <button class="nav-btn" data-section="ratelists" data-module="rate_lists" onclick="navigate('ratelists', this)">Rate Lists</button>
-        <button class="nav-btn" data-section="campaigns" data-module="campaigns" onclick="navigate('campaigns', this)">Campaigns</button>
-        <button class="nav-btn" data-section="templates" data-module="templates" onclick="navigate('templates', this)">Templates</button>
-        <button class="nav-btn" data-section="automations" data-module="automations" onclick="navigate('automations', this)">Automation Rules</button>
+          <div class="nav-group-label">Knowledge & Automation</div>
+          <button class="nav-btn" data-section="faq" data-module="faq" onclick="navigate('faq', this)">FAQ</button>
+          <button class="nav-btn" data-section="ratelists" data-module="rate_lists" onclick="navigate('ratelists', this)">Rate Lists</button>
+          <button class="nav-btn" data-section="campaigns" data-module="campaigns" onclick="navigate('campaigns', this)">Campaigns</button>
+          <button class="nav-btn" data-section="templates" data-module="templates" onclick="navigate('templates', this)">Templates</button>
+          <button class="nav-btn" data-section="automations" data-module="automations" onclick="navigate('automations', this)">Automation Rules</button>
 
-        <div class="nav-group-label">Administration</div>
-        <button class="nav-btn" data-section="staff" data-module="staff" onclick="navigate('staff', this)">Staff</button>
-        <button class="nav-btn" data-section="analytics" data-module="analytics" onclick="navigate('analytics', this)">Analytics</button>
-        <button class="nav-btn" data-section="settings" onclick="navigate('settings', this)">Business Settings</button>
+          <div class="nav-group-label">Administration</div>
+          <button class="nav-btn" data-section="staff" data-module="staff" onclick="navigate('staff', this)">Staff</button>
+          <button class="nav-btn" data-section="analytics" data-module="analytics" onclick="navigate('analytics', this)">Analytics</button>
+          <button class="nav-btn" data-section="settings" onclick="navigate('settings', this)">Business Settings</button>
+        </div>
       </nav>
 
       <div class="sidebar-foot">
@@ -135,14 +159,27 @@
           <button class="small secondary" onclick="location.href='/docs.html'">API Docs</button>
           <button class="small danger" onclick="logoutAuth()">Sign Out</button>
         </div>
-        <div class="powered-pill">Powered by BOT MAHARAJ</div>
+        <div class="powered-pill">
+          <img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />
+          <span>Powered by BOT MAHARAJ</span>
+        </div>
       </div>
     </aside>
 
     <div class="main-area">
+      <div id="adminAccessBanner" class="sa-access-banner hidden">
+        <div>
+          <strong id="adminAccessText">Administrative Support Session Active</strong>
+          <span id="adminAccessMeta" class="muted" style="margin-left:8px"></span>
+        </div>
+        <button class="small danger" type="button" onclick="endAdminAccessSession()">Exit Business Access</button>
+      </div>
       <header class="topbar">
         <div class="topbar-left">
           <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">Menu</button>
+          <div id="topbarBrandBadge" class="topbar-brand-badge">
+            <img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />
+          </div>
           <div style="min-width:0">
             <strong id="activeBizName" style="color:var(--bm-primary);font-size:16px">Workspace</strong>
             <span id="activeBizType" class="pill" style="margin-left:8px">-</span>
@@ -164,59 +201,245 @@
       </header>
 
       <main class="content">
-        <!-- 0. SUPER ADMIN CONSOLE -->
-        <section id="sec-superadmin" class="section-view hidden">
-          <h1 class="page-title">Super Admin Console</h1>
-          <p class="page-sub">Platform-wide governance, tenant provisioning, module toggles, and WhatsApp fleet health.</p>
+        <!-- 0. SUPER ADMIN CONTROL CENTER SECTIONS (11 VIEWS) -->
+        <section id="sec-sa-overview" class="section-view hidden">
+          <h1 class="page-title">BOT MAHARAJ Control Center</h1>
+          <p class="page-sub">Real-time platform metrics across all businesses, owners, WhatsApp connections, and subscriptions.</p>
           <div class="grid" id="saKpis" style="margin-bottom:16px"></div>
           <div class="grid">
-            <div class="card span5">
-              <h2>Create Business Account</h2>
-              <label>Business Name</label><input id="saNewBizName" placeholder="e.g. Royal Spice Kitchen" />
-              <label>Business Type</label>
-              <select id="saNewBizType">
-                <option value="doctor">Dental / Medical Clinic</option>
-                <option value="restaurant">Restaurant / Cafe</option>
-                <option value="salon">Salon / Spa</option>
-                <option value="tutor">Coaching / Tutor Centre</option>
-                <option value="realestate">Real Estate</option>
-                <option value="ecommerce">E-commerce</option>
-                <option value="freelancer">Service Business</option>
+            <div class="card span6">
+              <h2>Subscription Plan &amp; Status Statistics</h2>
+              <div id="saSubStatsBox" class="list"></div>
+            </div>
+            <div class="card span6">
+              <h2>Platform Health &amp; Quick Shortcuts</h2>
+              <div id="saSystemHealthBox" class="list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-sa-businesses" class="section-view hidden">
+          <div class="item-head" style="margin-bottom:12px">
+            <div>
+              <h1 class="page-title">Businesses Management</h1>
+              <p class="page-sub" style="margin:0">Search, filter, create, edit, suspend, activate, and inspect business workspaces.</p>
+            </div>
+            <button onclick="openSaCreateBusinessModal()">+ Create Business + Owner</button>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="filter-bar">
+              <input id="saBizSearch" placeholder="Search name, ID, owner email..." oninput="saBizFilterChanged()" />
+              <select id="saBizCatFilter" onchange="saBizFilterChanged()"><option value="all">All Categories</option></select>
+              <select id="saBizStatusFilter" onchange="saBizFilterChanged()">
+                <option value="all">All Active/Suspended</option>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+                <option value="inactive">Inactive</option>
+                <option value="deleted">Soft Deleted</option>
               </select>
-              <label>Plan</label>
-              <select id="saNewBizPlan"><option value="starter">Starter</option><option value="pro" selected>Pro</option><option value="enterprise">Enterprise</option></select>
-              <label>Admin Email</label><input id="saNewAdminEmail" type="email" placeholder="owner@business.com" />
-              <label>Admin Password (min 8 chars)</label><input id="saNewAdminPass" type="password" placeholder="Strong password" />
-              <button onclick="saCreateBusiness()">Create Business + Admin</button>
+              <select id="saBizSortBy" onchange="saBizFilterChanged()">
+                <option value="created_at">Sort: Created Date</option>
+                <option value="name">Sort: Business Name</option>
+                <option value="business_type">Sort: Category</option>
+                <option value="status">Sort: Status</option>
+              </select>
             </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Business</th>
+                    <th>Category</th>
+                    <th>Owner</th>
+                    <th>WhatsApp</th>
+                    <th>Plan &amp; Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="saBusinessesTableBody"></tbody>
+              </table>
+            </div>
+            <div id="saBizPagination" class="pagination-bar"></div>
+          </div>
+        </section>
+
+        <section id="sec-sa-owners" class="section-view hidden">
+          <div class="item-head" style="margin-bottom:12px">
+            <div>
+              <h1 class="page-title">Business Owners Management</h1>
+              <p class="page-sub" style="margin:0">Manage owner login emails, Login IDs, password resets, session revocation, and activity audits.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="filter-bar">
+              <input id="saOwnerSearch" placeholder="Search owner name, email, login ID, business..." oninput="loadSaOwners()" />
+              <select id="saOwnerStatusFilter" onchange="loadSaOwners()">
+                <option value="">All Statuses</option>
+                <option value="active">Active Owners</option>
+                <option value="suspended">Suspended Owners</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Owner</th>
+                    <th>Login ID &amp; Email</th>
+                    <th>Assigned Business</th>
+                    <th>Status &amp; Sessions</th>
+                    <th>Last Login</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="saOwnersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-sa-staff" class="section-view hidden">
+          <div class="item-head" style="margin-bottom:12px">
+            <div>
+              <h1 class="page-title">Platform Staff &amp; Users Directory</h1>
+              <p class="page-sub" style="margin:0">Centralized management for Business Admins, Staff, and Viewers across every tenant.</p>
+            </div>
+            <button onclick="openSaAddStaffModal()">+ Add Business User</button>
+          </div>
+          <div class="card">
+            <div class="filter-bar">
+              <input id="saStaffSearch" placeholder="Search name, email, business..." oninput="loadSaStaff()" />
+              <select id="saStaffBizFilter" onchange="loadSaStaff()"><option value="">All Businesses</option></select>
+              <select id="saStaffRoleFilter" onchange="loadSaStaff()">
+                <option value="">All Roles</option>
+                <option value="business_admin">Business Admin</option>
+                <option value="staff">Staff</option>
+                <option value="viewer">Viewer</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>User</th><th>Email / Login ID</th><th>Business</th><th>Role</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="saStaffTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-sa-whatsapp" class="section-view hidden">
+          <h1 class="page-title">WhatsApp Fleet Monitor</h1>
+          <p class="page-sub">Isolated Baileys connection health across every business (credentials and private keys remain strictly isolated).</p>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Business</th><th>Connected Number</th><th>Connection Status</th><th>Last Connected</th><th>Reconnect Status</th><th>Last Error</th><th>Action</th></tr>
+                </thead>
+                <tbody id="saWaTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-sa-subscriptions" class="section-view hidden">
+          <h1 class="page-title">Subscriptions &amp; Plans</h1>
+          <p class="page-sub">Manage tenant plans (Starter, Pro, Enterprise), statuses, and expiry dates.</p>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Business</th><th>Category</th><th>Plan</th><th>Billing Status</th><th>Expiry</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="saSubsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-sa-modules" class="section-view hidden">
+          <h1 class="page-title">Module Management</h1>
+          <p class="page-sub">Enable or disable SaaS capabilities per business without deleting existing data.</p>
+          <div class="card">
+            <div class="filter-bar">
+              <label style="margin:0">Select Business:</label>
+              <select id="saModBizSelect" onchange="loadSaModulesForSelected()"></select>
+            </div>
+            <div id="saModulesGrid" class="theme-grid"></div>
+          </div>
+        </section>
+
+        <section id="sec-sa-themes" class="section-view hidden">
+          <div class="item-head" style="margin-bottom:12px">
+            <div>
+              <h1 class="page-title">Platform Theme Governance</h1>
+              <p class="page-sub" style="margin:0">Enable/disable industry themes, set default category mappings, and preview themes.</p>
+            </div>
+            <button onclick="saSaveThemeConfig()">Save Platform Theme Rules</button>
+          </div>
+          <div class="grid">
             <div class="card span7">
-              <h2>All Businesses & Modules</h2>
-              <div id="saBusinessesList" class="list"></div>
+              <h2>Available Industry Themes</h2>
+              <div id="saThemesGrid" class="theme-grid"></div>
             </div>
-            <div class="card span12">
-              <div class="item-head" style="margin-bottom:10px">
-                <div>
-                  <h2>Platform Theme Governance</h2>
-                  <p class="muted" style="margin:0">Enable/disable industry themes, set default category mappings, and preview themes.</p>
-                </div>
-                <button class="small" onclick="saSaveThemeConfig()">Save Platform Theme Rules</button>
+            <div class="card span5">
+              <h2>Default Theme by Business Category</h2>
+              <div id="saCategoryThemeMap" class="list"></div>
+              <label style="margin-top:10px">Default Color Mode for New Businesses</label>
+              <select id="saDefaultThemeMode">
+                <option value="light">Light Mode (Recommended)</option>
+                <option value="dark">Dark Mode</option>
+                <option value="system">System Preference</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-sa-analytics" class="section-view hidden">
+          <h1 class="page-title">Platform Analytics</h1>
+          <p class="page-sub">Live database message trends, category distribution, and business activity ranking.</p>
+          <div class="grid">
+            <div class="card span6"><h2>7-Day Platform Message Volume</h2><div id="saPlatformTrendChart" class="chart-box"></div></div>
+            <div class="card span6"><h2>Businesses by Category</h2><div id="saCategoryBreakdown" class="list"></div></div>
+            <div class="card span12"><h2>Top Active Businesses</h2><div id="saTopBusinessesTable" class="table-wrap"></div></div>
+          </div>
+        </section>
+
+        <section id="sec-sa-audit" class="section-view hidden">
+          <h1 class="page-title">Platform Audit Logs</h1>
+          <p class="page-sub">Immutable record of administrative actions, owner updates, password resets, and business access sessions.</p>
+          <div class="card">
+            <div class="filter-bar">
+              <select id="saAuditBizFilter" onchange="loadSaAuditLogs()"><option value="">All Businesses</option></select>
+              <input id="saAuditActionFilter" placeholder="Filter action (e.g. owner, suspended)..." oninput="loadSaAuditLogs()" />
+              <input id="saAuditActorFilter" placeholder="Filter actor email..." oninput="loadSaAuditLogs()" />
+            </div>
+            <div id="saAuditLogsWrap" class="table-wrap"></div>
+          </div>
+        </section>
+
+        <section id="sec-sa-settings" class="section-view hidden">
+          <h1 class="page-title">System Settings &amp; Super Admin Security</h1>
+          <p class="page-sub">Platform onboarding policies, custom categories, Super Admin password, and optional TOTP MFA.</p>
+          <div class="grid">
+            <div class="card span6">
+              <h2>Platform Policies &amp; Categories</h2>
+              <label><input id="saCfgSelfSignup" type="checkbox" /> Allow public business self-registration</label>
+              <label>Default Subscription Plan</label>
+              <select id="saCfgDefaultPlan"><option value="starter">Starter</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option></select>
+              <label>Add Configurable Business Category</label>
+              <div class="btn-row" style="margin-bottom:10px">
+                <input id="saNewCatKey" placeholder="key (e.g. gym)" style="flex:1;margin:0" />
+                <input id="saNewCatLabel" placeholder="Label (e.g. Fitness &amp; Gym)" style="flex:1;margin:0" />
+                <button class="small outline" type="button" onclick="saAddCustomCategory()">Add Category</button>
               </div>
-              <div class="grid">
-                <div class="span7">
-                  <h3>Available Themes</h3>
-                  <div id="saThemesGrid" class="theme-grid"></div>
-                </div>
-                <div class="span5">
-                  <h3>Default Theme by Business Category</h3>
-                  <div id="saCategoryThemeMap" class="list"></div>
-                  <label style="margin-top:10px">Default Color Mode for New Businesses</label>
-                  <select id="saDefaultThemeMode">
-                    <option value="light">Light Mode (Recommended)</option>
-                    <option value="dark">Dark Mode</option>
-                    <option value="system">System Preference</option>
-                  </select>
-                </div>
-              </div>
+              <div id="saCustomCategoriesList" class="list" style="margin-bottom:12px"></div>
+              <button onclick="saSavePlatformConfig()">Save Platform Settings</button>
+            </div>
+            <div class="card span6">
+              <h2>Account Security &amp; Optional TOTP MFA</h2>
+              <div id="saSecurityBox" class="list"></div>
             </div>
           </div>
         </section>
@@ -659,6 +882,10 @@
                 <button class="outline" onclick="loadSheetLinks()">Generate Sheet Formulas</button>
               </div>
               <pre id="sheetLinksOut" class="out hidden"></pre>
+            </div>
+            <div class="card span6">
+              <h2>Account Security, Sessions &amp; MFA</h2>
+              <div id="bizSecurityBox" class="list"></div>
             </div>
           </div>
         </section>

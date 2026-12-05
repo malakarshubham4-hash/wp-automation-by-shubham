@@ -307,12 +307,20 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     return { status: 'business_inactive' };
   }
 
+  const rawBizType = business.settings?.businessType || business.business_type || 'freelancer';
+  const canonicalBizType = ['dental_clinic', 'medical_clinic', 'clinic', 'dental'].includes(rawBizType)
+    ? 'doctor'
+    : (rawBizType === 'coaching' ? 'tutor' : rawBizType);
+
   const settings = {
     ...(business.settings || {}),
     businessName: business.settings?.businessName || business.name,
-    businessType: business.settings?.businessType || business.business_type
+    businessType: canonicalBizType
   };
   const modules = await repo.getBusinessModules(businessId);
+  if (modules.whatsapp_automation === false) {
+    return { status: 'whatsapp_automation_disabled' };
+  }
   const contactRes = await db.query('SELECT * FROM contacts WHERE business_id = $1 AND jid = $2', [businessId, jid]);
   const contact = contactRes.rows[0] || {
     jid,

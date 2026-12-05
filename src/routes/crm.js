@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { normalizeJid, cleanPhone, renderTemplate, csvEscape, makeId, sleep } = require('../utils/text');
 
 const router = express.Router();
@@ -16,7 +16,7 @@ router.get('/messages', requireAuth, async (req, res) => {
   return res.json({ ok: true, messages });
 });
 
-router.get('/contacts', requireAuth, async (req, res) => {
+router.get('/contacts', requireAuth, requireModule('crm'), async (req, res) => {
   const params = [req.tenantId];
   let sql = 'SELECT * FROM contacts WHERE business_id = $1';
   if (req.query.status) {
@@ -36,7 +36,7 @@ router.get('/contacts', requireAuth, async (req, res) => {
   return res.json({ ok: true, contacts });
 });
 
-router.get('/contacts.csv', requireAuth, async (req, res) => {
+router.get('/contacts.csv', requireAuth, requireModule('crm'), async (req, res) => {
   const r = await db.query('SELECT * FROM contacts WHERE business_id = $1 ORDER BY updated_at DESC', [req.tenantId]);
   const headers = ['phone', 'name', 'status', 'tags', 'source', 'value', 'next_follow_up_at', 'notes', 'last_message', 'updated_at'];
   const csv = [
@@ -86,13 +86,13 @@ router.post('/followups', requireAuth, requireRole('staff'), async (req, res) =>
   }
 });
 
-router.get('/tasks', requireAuth, async (req, res) => {
+router.get('/tasks', requireAuth, requireModule('leads'), async (req, res) => {
   const r = await db.query('SELECT * FROM tasks WHERE business_id = $1 ORDER BY done ASC, created_at DESC', [req.tenantId]);
   const tasks = r.rows.map(t => ({ ...t, dueAt: t.due_at }));
   return res.json({ ok: true, tasks });
 });
 
-router.post('/tasks', requireAuth, requireRole('staff'), async (req, res) => {
+router.post('/tasks', requireAuth, requireModule('leads'), requireRole('staff'), async (req, res) => {
   const id = req.body?.id || makeId('tsk');
   const ins = await db.query(
     `INSERT INTO tasks (id, business_id, title, phone, due_at, done)
@@ -102,7 +102,7 @@ router.post('/tasks', requireAuth, requireRole('staff'), async (req, res) => {
   return res.json({ ok: true, task: ins.rows[0] });
 });
 
-router.put('/tasks/:id', requireAuth, requireRole('staff'), async (req, res) => {
+router.put('/tasks/:id', requireAuth, requireModule('leads'), requireRole('staff'), async (req, res) => {
   const upd = await db.query(
     `UPDATE tasks SET
       title = COALESCE($3, title),
@@ -117,12 +117,12 @@ router.put('/tasks/:id', requireAuth, requireRole('staff'), async (req, res) => 
   return res.json({ ok: true, tasks: all.rows });
 });
 
-router.get('/templates', requireAuth, async (req, res) => {
+router.get('/templates', requireAuth, requireModule('templates'), async (req, res) => {
   const r = await db.query('SELECT * FROM templates WHERE business_id = $1 ORDER BY created_at DESC', [req.tenantId]);
   return res.json({ ok: true, templates: r.rows });
 });
 
-router.post('/templates', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.post('/templates', requireAuth, requireModule('templates'), requireRole('business_admin'), async (req, res) => {
   const name = String(req.body?.name || 'Untitled').trim();
   const text = String(req.body?.text || '').trim();
   const key = req.body?.templateKey || req.body?.id || makeId('tpl');
@@ -152,13 +152,13 @@ router.delete('/templates/:id', requireAuth, requireRole('business_admin'), asyn
   return res.json({ ok: true });
 });
 
-router.get('/campaigns', requireAuth, async (req, res) => {
+router.get('/campaigns', requireAuth, requireModule('campaigns'), async (req, res) => {
   const r = await db.query('SELECT * FROM campaigns WHERE business_id = $1 ORDER BY created_at DESC', [req.tenantId]);
   const campaigns = r.rows.map(c => ({ ...c, sent: c.sent_count, failed: c.failed_count, createdAt: c.created_at }));
   return res.json({ ok: true, campaigns });
 });
 
-router.post('/campaigns', requireAuth, requireRole('staff'), async (req, res) => {
+router.post('/campaigns', requireAuth, requireModule('campaigns'), requireRole('staff'), async (req, res) => {
   const biz = await repo.getBusinessById(req.tenantId);
   const contactsRes = await db.query('SELECT * FROM contacts WHERE business_id = $1', [req.tenantId]);
   const allContacts = contactsRes.rows;

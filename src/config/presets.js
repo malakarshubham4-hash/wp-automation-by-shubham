@@ -1,4 +1,5 @@
 const ALL_MODULES = [
+  { key: 'whatsapp_automation', name: 'WhatsApp Automation', description: 'Rule-based WhatsApp bot flows, greetings & auto-replies' },
   { key: 'crm', name: 'CRM & Pipeline', description: 'Contacts, lead statuses, tags, and pipeline board' },
   { key: 'inbox', name: 'Shared WhatsApp Inbox', description: 'Live customer threads, manual replies, human takeover & notes' },
   { key: 'leads', name: 'Leads & Follow-ups', description: 'Lead tracking, follow-up reminders, and tasks' },
@@ -17,13 +18,17 @@ const ALL_MODULES = [
 ];
 
 const DEFAULT_MODULES_BY_TYPE = {
-  doctor: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'appointments', 'templates', 'automations', 'analytics', 'staff'],
-  restaurant: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'bookings', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
-  salon: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'appointments', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
-  tutor: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
-  realestate: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
-  ecommerce: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
-  freelancer: ['crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'bookings', 'appointments', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff']
+  doctor: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'appointments', 'templates', 'automations', 'analytics', 'staff'],
+  dental_clinic: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'appointments', 'templates', 'automations', 'analytics', 'staff'],
+  medical_clinic: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'appointments', 'templates', 'automations', 'analytics', 'staff'],
+  restaurant: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'bookings', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  salon: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'appointments', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  tutor: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  coaching: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  realestate: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'bookings', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  ecommerce: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  freelancer: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'bookings', 'appointments', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff'],
+  other: ['whatsapp_automation', 'crm', 'inbox', 'leads', 'faq', 'rate_lists', 'products', 'bookings', 'appointments', 'orders', 'campaigns', 'templates', 'automations', 'analytics', 'staff']
 };
 
 const BUSINESS_PRESETS = {
@@ -250,9 +255,26 @@ const CONVERSATION_FLOWS = {
   }
 };
 
+BUSINESS_PRESETS.dental_clinic = BUSINESS_PRESETS.doctor;
+BUSINESS_PRESETS.medical_clinic = BUSINESS_PRESETS.doctor;
+BUSINESS_PRESETS.coaching = BUSINESS_PRESETS.tutor;
+BUSINESS_PRESETS.other = BUSINESS_PRESETS.freelancer;
+
+const DEFAULT_BUSINESS_CATEGORIES = [
+  { key: 'doctor', label: 'Dental Clinic', preset: 'doctor' },
+  { key: 'medical_clinic', label: 'Medical Clinic', preset: 'doctor' },
+  { key: 'restaurant', label: 'Restaurant / Cafe', preset: 'restaurant' },
+  { key: 'salon', label: 'Salon / Spa', preset: 'salon' },
+  { key: 'realestate', label: 'Real Estate', preset: 'realestate' },
+  { key: 'tutor', label: 'Coaching / Education', preset: 'tutor' },
+  { key: 'ecommerce', label: 'E-commerce Store', preset: 'ecommerce' },
+  { key: 'freelancer', label: 'Other Services', preset: 'freelancer' }
+];
+
 module.exports = {
   ALL_MODULES,
   DEFAULT_MODULES_BY_TYPE,
+  DEFAULT_BUSINESS_CATEGORIES,
   BUSINESS_PRESETS,
   CONVERSATION_FLOWS
 };

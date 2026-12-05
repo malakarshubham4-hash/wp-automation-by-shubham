@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const env = require('../config/env');
 const db = require('../db/client');
 const repo = require('../db/repositories');
+const { makeId } = require('../utils/text');
 
 const ROLE_RANKS = {
   viewer: 1,
@@ -25,13 +26,16 @@ function hashApiKey(rawKey = '') {
   return crypto.createHash('sha256').update(String(rawKey)).digest('hex');
 }
 
-function signToken(user) {
+function signToken(user, opts = {}) {
+  const jti = opts.jti || makeId('ses');
   return jwt.sign(
     {
       sub: user.id,
       email: user.email,
       role: user.role_key,
-      businessId: user.business_id || null
+      businessId: user.business_id || null,
+      tv: Number(user.token_version || 1),
+      jti
     },
     env.JWT_SECRET,
     { expiresIn: env.JWT_EXPIRES_IN }
@@ -80,28 +84,58 @@ async function requireAuth(req, res, next) {
       } catch (_) {
         return res.status(401).json({ ok: false, error: 'Invalid or expired session token' });
       }
+
       const userRes = await db.query(
-        'SELECT id, business_id, email, name, role_key, active FROM users WHERE id = $1',
+        `SELECT id, business_id, email, login_id, name, role_key, active,
+                token_version, mfa_enabled, must_reset_password, deleted_at
+         FROM users WHERE id = $1`,
         [decoded.sub]
       );
       const user = userRes.rows[0];
-      if (!user || !user.active) {
-        return res.status(401).json({ ok: false, error: 'Account inactive or not found' });
+      if (!user || !user.active || user.deleted_at) {
+        return res.status(401).json({ ok: false, error: 'Account suspended, inactive, or not found' });
+      }
+
+      const tokenTv = Number(decoded.tv || 1);
+      const userTv = Number(user.token_version || 1);
+      if (tokenTv !== userTv) {
+        return res.status(401).json({ ok: false, error: 'Session has been revoked. Please sign in again.' });
+      }
+
+      if (decoded.jti) {
+        const sesRes = await db.query(
+          `SELECT id, revoked_at, expires_at FROM user_sessions WHERE jti = $1 AND user_id = $2`,
+          [decoded.jti, user.id]
+        );
+        if (sesRes.rows.length) {
+          const ses = sesRes.rows[0];
+          if (ses.revoked_at || new Date(ses.expires_at).getTime() <= Date.now()) {
+            return res.status(401).json({ ok: false, error: 'Session revoked or expired. Please sign in again.' });
+          }
+          db.query('UPDATE user_sessions SET last_seen_at = NOW() WHERE id = $1', [ses.id]).catch(() => {});
+        }
       }
 
       if (user.business_id) {
         const biz = await repo.getBusinessById(user.business_id);
-        if (!biz || biz.status !== 'active') {
-          return res.status(403).json({ ok: false, error: 'Business account is inactive' });
+        if (!biz || biz.deleted_at || biz.status !== 'active') {
+          const msg = biz?.status === 'suspended'
+            ? 'This business account has been temporarily suspended by platform administration.'
+            : 'Business account is inactive or unavailable.';
+          return res.status(403).json({ ok: false, error: msg });
         }
       }
 
       req.auth = {
         userId: user.id,
         email: user.email,
+        loginId: user.login_id || '',
         name: user.name,
         role: user.role_key,
         businessId: user.business_id,
+        jti: decoded.jti || null,
+        mfaEnabled: !!user.mfa_enabled,
+        mustResetPassword: !!user.must_reset_password,
         isLegacyKey: false
       };
     } else {
@@ -113,7 +147,7 @@ async function requireAuth(req, res, next) {
 
       const keyHash = hashApiKey(suppliedKey);
       const keyRes = await db.query(
-        `SELECT k.business_id, k.role_key, b.status as business_status
+        `SELECT k.business_id, k.role_key, b.status as business_status, b.deleted_at as business_deleted_at
          FROM business_api_keys k
          JOIN businesses b ON b.id = k.business_id
          WHERE k.key_hash = $1 AND k.active = TRUE`,
@@ -122,8 +156,8 @@ async function requireAuth(req, res, next) {
 
       if (keyRes.rows.length) {
         const k = keyRes.rows[0];
-        if (k.business_status !== 'active') {
-          return res.status(403).json({ ok: false, error: 'Business account is inactive' });
+        if (k.business_deleted_at || k.business_status !== 'active') {
+          return res.status(403).json({ ok: false, error: 'Business account is inactive or suspended' });
         }
         req.auth = {
           userId: null,
@@ -145,11 +179,31 @@ async function requireAuth(req, res, next) {
     // STRICT TENANT ISOLATION:
     // Never trust tenant IDs supplied by the frontend without validating authenticated user's access.
     const requestedTenant = req.headers['x-business-id'] || req.query.businessId || null;
+    const requestedAccessId = req.headers['x-admin-access-id'] || null;
+
     if (req.auth.role === 'super_admin') {
-      req.tenantId = requestedTenant ? String(requestedTenant) : (req.auth.businessId || 'default');
+      if (requestedAccessId) {
+        const accRes = await db.query(
+          `SELECT a.*, b.name AS business_name, b.business_type, b.status AS business_status
+           FROM admin_access_sessions a
+           JOIN businesses b ON b.id = a.business_id
+           WHERE a.id = $1 AND a.super_admin_id = $2 AND a.ended_at IS NULL AND a.expires_at > NOW()`,
+          [String(requestedAccessId), req.auth.userId]
+        );
+        if (!accRes.rows.length) {
+          return res.status(403).json({ ok: false, error: 'Administrative access session is invalid or expired' });
+        }
+        req.adminAccessSession = accRes.rows[0];
+        req.tenantId = accRes.rows[0].business_id;
+      } else {
+        req.tenantId = requestedTenant ? String(requestedTenant) : (req.auth.businessId || 'default');
+      }
     } else {
       if (requestedTenant && String(requestedTenant) !== String(req.auth.businessId)) {
         return res.status(403).json({ ok: false, error: 'Forbidden: cross-tenant access denied' });
+      }
+      if (requestedAccessId) {
+        return res.status(403).json({ ok: false, error: 'Forbidden: Super Admin privilege required' });
       }
       req.tenantId = req.auth.businessId;
     }

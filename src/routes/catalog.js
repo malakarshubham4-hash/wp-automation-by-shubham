@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { BUSINESS_PRESETS, CONVERSATION_FLOWS } = require('../config/presets');
 const {
   THEMES,
@@ -17,12 +17,12 @@ const { makeId, csvEscape } = require('../utils/text');
 const router = express.Router();
 
 // === FAQs ===
-router.get('/api/faqs', requireAuth, async (req, res) => {
+router.get('/api/faqs', requireAuth, requireModule('faq'), async (req, res) => {
   const r = await db.query('SELECT * FROM faqs WHERE business_id = $1 ORDER BY category, created_at DESC', [req.tenantId]);
   return res.json({ ok: true, faqs: r.rows });
 });
 
-router.post('/api/faqs', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.post('/api/faqs', requireAuth, requireModule('faq'), requireRole('business_admin'), async (req, res) => {
   const question = String(req.body?.question || '').trim();
   const answer = String(req.body?.answer || '').trim();
   if (!question || !answer) return res.status(400).json({ ok: false, error: 'Question and answer are required' });
@@ -52,18 +52,18 @@ router.post('/api/faqs', requireAuth, requireRole('business_admin'), async (req,
   return res.json({ ok: true, faq });
 });
 
-router.delete('/api/faqs/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.delete('/api/faqs/:id', requireAuth, requireModule('faq'), requireRole('business_admin'), async (req, res) => {
   await db.query('DELETE FROM faqs WHERE id = $1 AND business_id = $2', [req.params.id, req.tenantId]);
   return res.json({ ok: true });
 });
 
 // === RATE LISTS ===
-router.get('/api/rate-lists', requireAuth, async (req, res) => {
+router.get('/api/rate-lists', requireAuth, requireModule('rate_lists'), async (req, res) => {
   const r = await db.query('SELECT * FROM rate_lists WHERE business_id = $1 ORDER BY category, name', [req.tenantId]);
   return res.json({ ok: true, rateLists: r.rows });
 });
 
-router.post('/api/rate-lists', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.post('/api/rate-lists', requireAuth, requireModule('rate_lists'), requireRole('business_admin'), async (req, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name) return res.status(400).json({ ok: false, error: 'Service/product name is required' });
 
@@ -93,18 +93,18 @@ router.post('/api/rate-lists', requireAuth, requireRole('business_admin'), async
   return res.json({ ok: true, item });
 });
 
-router.delete('/api/rate-lists/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.delete('/api/rate-lists/:id', requireAuth, requireModule('rate_lists'), requireRole('business_admin'), async (req, res) => {
   await db.query('DELETE FROM rate_lists WHERE id = $1 AND business_id = $2', [req.params.id, req.tenantId]);
   return res.json({ ok: true });
 });
 
 // === AUTOMATIONS, PRESETS, SETTINGS, INTEGRATIONS ===
-router.get('/api/automations', requireAuth, async (req, res) => {
+router.get('/api/automations', requireAuth, requireModule('automations'), async (req, res) => {
   const r = await db.query('SELECT * FROM automations WHERE business_id = $1 ORDER BY priority ASC', [req.tenantId]);
   return res.json({ ok: true, automations: r.rows });
 });
 
-router.put('/api/automations', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.put('/api/automations', requireAuth, requireModule('automations'), requireRole('business_admin'), async (req, res) => {
   const list = Array.isArray(req.body?.automations) ? req.body.automations : [];
   await db.withTransaction(async tx => {
     await tx.query('DELETE FROM automations WHERE business_id = $1', [req.tenantId]);
