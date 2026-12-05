@@ -170,10 +170,15 @@ button.small { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
   padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
   background: rgba(212, 175, 55, 0.14); color: var(--gold-bright); border: 1px solid rgba(212, 175, 55, 0.28);
 }
-.pill.ok, .pill.confirmed, .pill.active, .pill.open, .pill.completed { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
-.pill.pending, .pill.reconnecting, .pill.qr, .pill.reschedule_requested { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+.pill.ok, .pill.confirmed, .pill.accepted, .pill.ready, .pill.active, .pill.open, .pill.completed { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+.pill.pending, .pill.preparing, .pill.out_for_delivery, .pill.reconnecting, .pill.qr, .pill.reschedule_requested { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
 .pill.bad, .pill.rejected, .pill.cancelled, .pill.disconnected, .pill.inactive, .pill.logged_out { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
 .pill.blue { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #0a0a0f; }
+::-webkit-scrollbar-thumb { background: #2c2820; border-radius: 999px; border: 1px solid #3c3422; }
+::-webkit-scrollbar-thumb:hover { background: var(--gold-dim); }
 
 /* Lists & Tables */
 .list { display: grid; gap: 10px; }

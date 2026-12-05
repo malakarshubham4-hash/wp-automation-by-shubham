@@ -475,12 +475,17 @@ async function createPendingBooking(businessId, data) {
 }
 
 async function createPendingOrder(businessId, data) {
-  const id = makeId('ord');
+  const id = data.id || makeId('ord');
+  const idempotencyKey = data.idempotencyKey || null;
   const res = await db.query(
     `INSERT INTO orders (
       id, business_id, jid, phone, customer_name, customer_phone,
-      items, items_summary, total_amount, delivery_address, order_type, status, details
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,'pending',$12::jsonb)
+      items, items_summary, subtotal_amount, total_amount, delivery_address,
+      order_type, status, idempotency_key, details
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,'pending',$13,$14::jsonb)
+    ON CONFLICT (business_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL AND idempotency_key <> ''
+    DO NOTHING
     RETURNING *`,
     [
       id,
@@ -491,12 +496,21 @@ async function createPendingOrder(businessId, data) {
       data.customerPhone || data.phone || '',
       JSON.stringify(data.items || []),
       data.itemsSummary || '',
-      String(data.totalAmount || ''),
+      String(data.subtotalAmount || data.totalAmount || '0'),
+      String(data.totalAmount || '0'),
       data.deliveryAddress || data.address || '',
       data.orderType || 'delivery',
+      idempotencyKey,
       JSON.stringify(data.details || {})
     ]
   );
+  if (!res.rows.length && idempotencyKey) {
+    const existing = await db.query(
+      'SELECT * FROM orders WHERE business_id = $1 AND idempotency_key = $2',
+      [businessId, idempotencyKey]
+    );
+    return { ...existing.rows[0], duplicatePrevented: true };
+  }
   return res.rows[0];
 }
 

@@ -286,8 +286,10 @@ class WhatsAppManager {
 
     const existingRes = await db.query('SELECT * FROM contacts WHERE business_id = $1 AND jid = $2', [businessId, remoteJid]);
     const existingContact = existingRes.rows[0];
+    const biz = await repo.getBusinessById(businessId);
+    const defaultLang = biz?.business_type === 'restaurant' ? 'hinglish' : 'english';
     const detectedLanguage = fromMe ? null : detectReplyLanguage(text);
-    const preferredLanguage = detectedLanguage || existingContact?.preferred_language || 'english';
+    const preferredLanguage = detectedLanguage || existingContact?.preferred_language || defaultLang;
 
     const contact = await repo.upsertContact(businessId, remoteJid, {
       lastMessage: text,

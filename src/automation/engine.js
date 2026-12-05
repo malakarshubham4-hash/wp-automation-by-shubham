@@ -12,7 +12,15 @@ const {
 const { parseDateText, parseTimeText, slotsForDate, normalizeSlot, formatTimeDisplay } = require('../utils/datetime');
 const { generateOptionalAiReply } = require('../utils/ai');
 const { handleDentalStep, YES_WORDS, NO_WORDS } = require('./dental');
-const { formatRestaurantMenu, handleOrderStep, handleTableBookingStep } = require('./restaurant');
+const {
+  RESTAURANT_STATES,
+  isMenuQuery,
+  formatRestaurantMenu,
+  matchMenuProduct,
+  parseQuantityText,
+  handleOrderStep,
+  handleTableBookingStep
+} = require('./restaurant');
 
 function mainMenuText(businessType = 'freelancer') {
   if (businessType === 'doctor') {
@@ -302,8 +310,12 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
   };
   const modules = await repo.getBusinessModules(businessId);
   const contactRes = await db.query('SELECT * FROM contacts WHERE business_id = $1 AND jid = $2', [businessId, jid]);
-  const contact = contactRes.rows[0] || { jid, phone: cleanPhone(jid), preferred_language: 'english' };
-  const lang = contact.preferred_language || 'english';
+  const contact = contactRes.rows[0] || {
+    jid,
+    phone: cleanPhone(jid),
+    preferred_language: settings.businessType === 'restaurant' ? 'hinglish' : 'english'
+  };
+  const lang = contact.preferred_language || (settings.businessType === 'restaurant' ? 'hinglish' : 'english');
   const conv = (await repo.getConversation(businessId, jid)) || (await repo.upsertConversation(businessId, jid, { contactId: contact.id }));
 
   // 1. HUMAN TAKEOVER / BOT PAUSE CHECK (HIGHEST PRIORITY!)
@@ -322,18 +334,31 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     }
   }
 
-  // 3. CANCEL / RESET / MENU mid-flow
-  if (conv.flow_id && ['menu', 'main menu', 'cancel', 'stop', 'start over', 'restart', 'reset'].includes(normalized)) {
+  // 3. CANCEL / RESET mid-flow
+  if (conv.flow_id && ['cancel', 'stop', 'start over', 'restart', 'reset'].includes(normalized)) {
     await repo.upsertConversation(businessId, jid, {
       flowId: null,
       stepIndex: 0,
       answers: {},
       awaitingConfirmation: false
     });
-    const menuReply = settings.businessType === 'restaurant'
-      ? formatRestaurantMenu((await db.query('SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order, name', [businessId])).rows)
-      : mainMenuText(settings.businessType);
-    await sendFn(businessId, jid, applyBotIntro(menuReply, contact, settings, true), { senderType: 'bot' });
+    const resetMsg = settings.businessType === 'restaurant'
+      ? 'Aapka current order/booking draft cancel kar diya gaya hai. Naye order ke liye *MENU* ya *ORDER* likhein. 😊'
+      : applyBotIntro(mainMenuText(settings.businessType), contact, settings, true);
+    await sendFn(businessId, jid, resetMsg, { senderType: 'bot' });
+    await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString(), menuShownAt: new Date().toISOString() });
+    return { status: 'flow_reset' };
+  }
+
+  // 3b. MAIN MENU mid-flow (for non-restaurant; restaurant handles menu inside handleOrderStep preserving order progress!)
+  if (conv.flow_id && settings.businessType !== 'restaurant' && ['menu', 'main menu'].includes(normalized)) {
+    await repo.upsertConversation(businessId, jid, {
+      flowId: null,
+      stepIndex: 0,
+      answers: {},
+      awaitingConfirmation: false
+    });
+    await sendFn(businessId, jid, applyBotIntro(mainMenuText(settings.businessType), contact, settings, true), { senderType: 'bot' });
     await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString(), menuShownAt: new Date().toISOString() });
     return { status: 'flow_reset' };
   }
@@ -341,7 +366,8 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
   // 4. LOCATION QUERY mid-flow (preserve progress!)
   if ((conv.flow_id || isLocationQuery(text)) && isLocationQuery(text)) {
     const loc = formatLocationReply(settings, lang);
-    await sendFn(businessId, jid, applyBotIntro(loc, contact, settings), { senderType: 'bot' });
+    const suffix = conv.flow_id && settings.businessType === 'restaurant' ? '\n\n(Aap apna order continue kar sakte hain)' : '';
+    await sendFn(businessId, jid, settings.businessType === 'restaurant' ? `${loc}${suffix}` : applyBotIntro(loc, contact, settings), { senderType: 'bot' });
     await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
     return { status: 'location_answered' };
   }
@@ -352,8 +378,8 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     if (conv.flow_id === 'clinic_appointment') {
       result = await handleDentalStep({ businessId, jid, text, conv, contact, settings });
     } else if (conv.flow_id === 'product_order') {
-      const prods = (await db.query('SELECT * FROM products WHERE business_id = $1', [businessId])).rows;
-      result = await handleOrderStep({ businessId, jid, text, conv, contact, products: prods });
+      const prods = (await db.query('SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order, name', [businessId])).rows;
+      result = await handleOrderStep({ businessId, jid, text, conv, contact, settings, products: prods });
     } else if (conv.flow_id === 'hotel_booking' && settings.businessType === 'restaurant') {
       result = await handleTableBookingStep({ businessId, jid, text, conv, contact, settings });
     } else {
@@ -388,25 +414,85 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     }
   }
 
-  // 7. RESTAURANT MENU & DIRECT ITEM MATCH
+  // 7. RESTAURANT HINGLISH GREETING, MENU & ITEM SELECTION
   const productsRes = await db.query('SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order, name', [businessId]);
   const products = productsRes.rows;
   if (settings.businessType === 'restaurant') {
-    if (normalized === 'menu') {
+    // 7a. Hinglish Greeting (new customer vs returning customer; NEVER treats Hello as name or starts order!)
+    if (isGreeting(text)) {
+      const isReturning = !!contact.welcomed_at;
+      const bizLabel = settings.businessName && settings.businessName !== 'Demo Business'
+        ? settings.businessName
+        : 'BOT MAHARAJ Restaurant';
+      const greetingMsg = isReturning
+        ? `Namaste${contact.name ? ' ' + contact.name : ''}! 🙏 ${bizLabel} mein wapas aane par swagat hai. Aaj aap kya order karna chahenge? Menu dekhne ke liye *MENU* likhein. 😊`
+        : `Namaste! 🙏 ${bizLabel} mein aapka swagat hai.\n\nAap kya order karna chahenge?\n\nMain aapko menu, prices aur available items batane mein help kar sakta hoon. 😊`;
+      await sendFn(businessId, jid, greetingMsg, { senderType: 'bot' });
+      await repo.upsertContact(businessId, jid, {
+        welcomedAt: contact.welcomed_at || new Date().toISOString(),
+        lastAutoReplyAt: new Date().toISOString(),
+        preferredLanguage: contact.preferred_language || 'hinglish'
+      });
+      return { status: isReturning ? 'restaurant_returning_greeting' : 'restaurant_welcome_greeting' };
+    }
+
+    // 7b. Natural Menu Queries ("Menu batao", "Menu dikhao", "Kya available hai?", "Price kya hai?", "Food list bhejo")
+    if (isMenuQuery(text)) {
       const menuReply = formatRestaurantMenu(products);
-      await sendFn(businessId, jid, applyBotIntro(menuReply, contact, settings), { senderType: 'bot' });
-      await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
+      await sendFn(businessId, jid, menuReply, { senderType: 'bot' });
+      await repo.upsertContact(businessId, jid, {
+        welcomedAt: contact.welcomed_at || new Date().toISOString(),
+        menuShownAt: new Date().toISOString(),
+        lastAutoReplyAt: new Date().toISOString()
+      });
       return { status: 'menu_sent' };
     }
-    const matchedItem = products.find(p => p.available !== false && normalizeText(p.name) === normalized);
-    if (matchedItem) {
-      await repo.upsertConversation(businessId, jid, {
-        flowId: 'product_order',
-        stepIndex: 0,
-        answers: { preselectedItem: matchedItem.name },
-        awaitingConfirmation: false
+
+    // 7c. Direct Item Selection (e.g. "Pizza chahiye", "Paneer Pizza", "2 Paneer Pizza", "1")
+    const itemMatch = matchMenuProduct(text, products);
+    if (itemMatch.matchType === 'unavailable') {
+      await sendFn(businessId, jid, `Maaf kijiye, *${itemMatch.item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`, { senderType: 'bot' });
+      return { status: 'item_unavailable' };
+    }
+    if (itemMatch.matchType === 'ambiguous') {
+      const list = itemMatch.candidates.map((c, i) => `${i + 1}. ${c.name}${c.price ? ` – ₹${c.price}` : ''}`).join('\n');
+      await sendFn(businessId, jid, `Aap inmein se kaunsa item order karna chahenge?\n\n${list}\n\nKripya item ka naam likhein.`, { senderType: 'bot' });
+      return { status: 'item_ambiguous' };
+    }
+    if (itemMatch.matchType === 'exact') {
+      const item = itemMatch.item;
+      const inlineQtyMatch = text.match(/^\s*(\d{1,2})\s+[a-zA-Z]/);
+      const inlineQty = inlineQtyMatch ? parseQuantityText(inlineQtyMatch[1]) : null;
+      const pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
+
+      if (inlineQty) {
+        await repo.upsertConversation(businessId, jid, {
+          flowId: 'product_order',
+          stepIndex: 0,
+          answers: {
+            state: RESTAURANT_STATES.DELIVERY_OR_PICKUP,
+            items: [{ ...pendingItem, quantity: inlineQty }]
+          },
+          awaitingConfirmation: false
+        });
+        await sendFn(businessId, jid, `Noted! *${item.name} x ${inlineQty}* add kar diya gaya hai.\n\nAap *Delivery* chahenge ya *Pickup*?`, { senderType: 'bot' });
+      } else {
+        await repo.upsertConversation(businessId, jid, {
+          flowId: 'product_order',
+          stepIndex: 0,
+          answers: {
+            state: RESTAURANT_STATES.QUANTITY,
+            items: [],
+            pendingItem
+          },
+          awaitingConfirmation: false
+        });
+        await sendFn(businessId, jid, `Zaroor! Aap kitne *${item.name}* order karna chahenge?`, { senderType: 'bot' });
+      }
+      await repo.upsertContact(businessId, jid, {
+        welcomedAt: contact.welcomed_at || new Date().toISOString(),
+        lastAutoReplyAt: new Date().toISOString()
       });
-      await sendFn(businessId, jid, `Great choice (${matchedItem.name}${matchedItem.price ? ` - ₹${matchedItem.price}` : ''})! May I know your full name to start your order?`, { senderType: 'bot' });
       return { status: 'item_order_started' };
     }
   }
@@ -415,16 +501,38 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
   const detectedFlowId = detectFlow(text, settings.businessType, modules);
   if (detectedFlowId) {
     const flow = CONVERSATION_FLOWS[detectedFlowId];
+    if (settings.businessType === 'restaurant' && detectedFlowId === 'product_order') {
+      await repo.upsertConversation(businessId, jid, {
+        flowId: 'product_order',
+        stepIndex: 0,
+        answers: { state: RESTAURANT_STATES.CUSTOMER_NAME, items: [] },
+        awaitingConfirmation: false
+      });
+      await sendFn(businessId, jid, 'Bilkul! Sabse pehle apna naam batayiye. 😊', { senderType: 'bot' });
+      await repo.upsertContact(businessId, jid, {
+        welcomedAt: contact.welcomed_at || new Date().toISOString(),
+        lastAutoReplyAt: new Date().toISOString()
+      });
+      return { status: 'flow_started', flowId: 'product_order' };
+    }
+    if (settings.businessType === 'restaurant' && detectedFlowId === 'hotel_booking') {
+      await repo.upsertConversation(businessId, jid, {
+        flowId: 'hotel_booking',
+        stepIndex: 0,
+        answers: {},
+        awaitingConfirmation: false
+      });
+      await sendFn(businessId, jid, 'Zaroor! Table reservation ke liye sabse pehle apna naam batayiye. 😊', { senderType: 'bot' });
+      await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
+      return { status: 'flow_started', flowId: 'hotel_booking' };
+    }
+
     await repo.upsertConversation(businessId, jid, {
       flowId: detectedFlowId,
       stepIndex: 0,
       answers: {},
       awaitingConfirmation: false
     });
-    const firstQ = detectedFlowId === 'clinic_appointment'
-      ? (await handleDentalStep({ businessId, jid, text: '', conv: { step_index: -1 }, contact, settings })).reply || flow.steps[0].question
-      : flow.steps[0].question;
-    // Actually for step 0 prompt on initial trigger, return step 0 question localized
     const initialPrompt = detectedFlowId === 'clinic_appointment'
       ? ({
           hindi: 'कृपया मरीज़ का पूरा नाम बताएं।',
@@ -523,9 +631,14 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
   // 13. POLITE FALLBACK & STAFF ESCALATION
   const recentlyMenu = contact?.menu_shown_at && (Date.now() - new Date(contact.menu_shown_at).getTime() < 5 * 60 * 1000);
   if (!recentlyMenu) {
-    const fallbackMsg = fallbackRule?.message || 'Thank you for your message. A staff member will review and reply shortly.';
-    const fullReply = `${fallbackMsg}\n\n${mainMenuText(settings.businessType)}`;
-    await sendFn(businessId, jid, applyBotIntro(fullReply, contact, settings), { senderType: 'bot' });
+    if (settings.businessType === 'restaurant') {
+      const restFallback = 'Maaf kijiye, main aapka message samajh nahi paaya. 😊\n\nMenu dekhne ke liye *MENU* likhein, order karne ke liye *ORDER* likhein, ya table booking ke liye *BOOK* likhein. Hamara staff bhi jald aapki madad karega.';
+      await sendFn(businessId, jid, restFallback, { senderType: 'bot' });
+    } else {
+      const fallbackMsg = fallbackRule?.message || 'Thank you for your message. A staff member will review and reply shortly.';
+      const fullReply = `${fallbackMsg}\n\n${mainMenuText(settings.businessType)}`;
+      await sendFn(businessId, jid, applyBotIntro(fullReply, contact, settings), { senderType: 'bot' });
+    }
     await repo.upsertContact(businessId, jid, {
       lastAutoReplyAt: new Date().toISOString(),
       menuShownAt: new Date().toISOString()

@@ -21,8 +21,14 @@ function normalizeJid(input) {
   return `${digits}@s.whatsapp.net`;
 }
 
+function isLidJid(jid = '') {
+  return String(jid || '').trim().toLowerCase().endsWith('@lid');
+}
+
 function cleanPhone(jid = '') {
-  return String(jid || '')
+  const raw = String(jid || '').trim();
+  if (isLidJid(raw)) return ''; // Never assume a WhatsApp LID is a verified mobile number
+  return raw
     .replace(/@s\.whatsapp\.net$/i, '')
     .replace(/@c\.us$/i, '')
     .replace(/@g\.us$/i, '')
@@ -165,6 +171,69 @@ function parsePhoneText(input = '') {
   return digits;
 }
 
+/**
+ * Strict Indian mobile number validator:
+ * Accepts:
+ *  - 10-digit mobile starting with 6-9 (e.g. 9876543210)
+ *  - +91 followed by 10-digit mobile starting with 6-9
+ *  - 91 followed by 10-digit mobile starting with 6-9
+ * Rejects alphabetic characters, 13-digit numbers, invalid prefixes (<6), and all-repeated digits (e.g. 9999999999).
+ * Returns normalized "+91XXXXXXXXXX" or null.
+ */
+function parseIndianMobile(input = '') {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  // Reject if contains letters (other than optional leading none)
+  if (/[a-zA-Z]/.test(raw)) return null;
+  // Strip spaces, hyphens, parentheses
+  const compact = raw.replace(/[\s\-()]/g, '');
+  const m = compact.match(/^(?:\+91|91)?([6-9]\d{9})$/);
+  if (!m) return null;
+  const ten = m[1];
+  // Reject obviously invalid repeated digits like 9999999999, 8888888888
+  if (/^(\d)\1{9}$/.test(ten)) return null;
+  // Reject 5+ consecutive repeating blocks like 00000 or 111111
+  if (/^(\d{2})\1{4}$/.test(ten) && ten[0] === ten[1]) return null;
+  return `+91${ten}`;
+}
+
+/**
+ * Validates customer name, strictly rejecting greetings, menu queries, order words,
+ * digits-only, and special characters. Allows multi-word names.
+ */
+function validateCustomerName(input = '') {
+  let candidate = String(input || '').trim().replace(/\s+/g, ' ');
+  candidate = candidate
+    .replace(/^(?:my\s+name\s+is|myself\s+is|myself|i\s+am|i'm)\s+/i, '')
+    .replace(/^(?:mera\s+naam|mera\s+nam|mera\s+name|amar\s+naam|amar\s+nam|amar\s+name|ami)\s+/i, '')
+    .replace(/\s+(?:hai|hain|hoon|hu|is|ache|achi|achhi|bolchi)$/i, '')
+    .replace(/[.,!?]+$/g, '')
+    .trim();
+
+  if (!candidate || candidate.length < 2 || candidate.length > 60) return null;
+  if (/\d/.test(candidate)) return null;
+
+  const letters = candidate.match(/[\p{L}]/gu) || [];
+  if (letters.length < 2) return null;
+  // Allow letters, spaces, dot, apostrophe, hyphen only
+  if (!/^[\p{L}][\p{L}\s.'-]{1,59}$/u.test(candidate)) return null;
+
+  const lower = normalizeText(candidate);
+  const blockedPhrases = new Set([
+    'hi', 'hello', 'hey', 'hii', 'hlo', 'helo', 'namaste', 'namaskar',
+    'good morning', 'good afternoon', 'good evening', 'good night',
+    'menu', 'menu batao', 'menu dikhao', 'menu bhejo', 'food list', 'food list bhejo',
+    'price', 'price batao', 'price kya hai', 'kya available hai', 'available',
+    'order', 'book', 'booking', 'appointment', 'delivery', 'pickup', 'self', 'takeaway',
+    'yes', 'no', 'haan', 'han', 'nahi', 'nahin', 'ok', 'okay', 'cancel', 'stop', 'restart', 'reset',
+    'test', 'testing', 'asdf', 'qwerty', 'abc', 'xyz'
+  ]);
+  if (blockedPhrases.has(lower)) return null;
+  if (/\b(menu|batao|dikhao|bhejo|available|price|order|delivery|pickup)\b/.test(lower)) return null;
+
+  return candidate;
+}
+
 function detectMedicalEmergency(input = '') {
   const text = String(input || '').toLowerCase();
   const patterns = [
@@ -193,6 +262,7 @@ module.exports = {
   sleep,
   makeId,
   normalizeJid,
+  isLidJid,
   cleanPhone,
   shouldIgnoreJid,
   extractMessageText,
@@ -203,6 +273,8 @@ module.exports = {
   detectReplyLanguage,
   isGreeting,
   parsePhoneText,
+  parseIndianMobile,
+  validateCustomerName,
   detectMedicalEmergency,
   csvEscape
 };

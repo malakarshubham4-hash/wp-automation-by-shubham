@@ -730,29 +730,80 @@ async function updateBookingStatus(id, status) {
 
 // === ORDERS ===
 async function loadOrders() {
-  const r = await api('/api/orders');
-  document.getElementById('ordersList').innerHTML = (r.orders || []).map(o => `
+  const st = document.getElementById('orderFilterStatus')?.value || '';
+  const q = (document.getElementById('orderSearch')?.value || '').trim().toLowerCase();
+  const [r, anaRes, stfRes] = await Promise.all([
+    api('/api/orders' + (st ? '?status=' + encodeURIComponent(st) : '')),
+    api('/api/analytics'),
+    api('/api/staff').catch(() => ({ staff: [] }))
+  ]);
+
+  const a = anaRes.analytics || {};
+  const kpiEl = document.getElementById('ordersKpis');
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="card span3"><div class="kpi-label">Today's Orders</div><div class="kpi-value">${a.todayOrders || 0}</div><div class="kpi-foot">${a.orders || 0} total orders</div></div>
+      <div class="card span3"><div class="kpi-label">Pending Approval</div><div class="kpi-value">${a.pendingOrders || 0}</div><div class="kpi-foot">Awaiting staff action</div></div>
+      <div class="card span3"><div class="kpi-label">Accepted / Completed</div><div class="kpi-value">${(a.acceptedOrders || 0) + (a.completedOrders || 0)}</div><div class="kpi-foot">${a.acceptedOrders || 0} active · ${a.completedOrders || 0} completed</div></div>
+      <div class="card span3"><div class="kpi-label">Verified Revenue</div><div class="kpi-value">₹${a.totalRevenue || 0}</div><div class="kpi-foot">From accepted/completed orders</div></div>
+    `;
+  }
+
+  let orders = r.orders || [];
+  if (q) {
+    orders = orders.filter(o => JSON.stringify(o).toLowerCase().includes(q));
+  }
+  const staffList = stfRes.staff || [];
+
+  document.getElementById('ordersList').innerHTML = orders.map(o => `
     <div class="item">
       <div class="item-head">
-        <div><strong>${esc(o.customer_name)}</strong> (${esc(o.order_type)}) <span class="pill ${esc(o.status)}">${esc(o.status)}</span></div>
+        <div>
+          <strong>${esc(o.customer_name)}</strong> <span class="pill">${esc(o.order_type)}</span>
+          <span class="pill ${esc(o.status)}">${esc(o.status)}</span>
+          <span class="muted" style="margin-left:6px">${esc(o.id)}</span>
+        </div>
         <div class="btn-row">
-          ${o.status === 'pending' ? `<button class="small success" onclick="confirmAction('Confirm order & notify customer?', () => updateOrderStatus('${esc(o.id)}','confirmed'))">Confirm</button>` : ''}
-          ${o.status === 'confirmed' ? `<button class="small outline" onclick="updateOrderStatus('${esc(o.id)}','preparing')">Preparing</button>` : ''}
-          ${o.status === 'preparing' ? `<button class="small outline" onclick="updateOrderStatus('${esc(o.id)}','out_for_delivery')">Out for Delivery</button>` : ''}
-          ${o.status === 'out_for_delivery' || o.status === 'confirmed' ? `<button class="small success" onclick="updateOrderStatus('${esc(o.id)}','completed')">Complete</button>` : ''}
-          ${o.status === 'pending' ? `<button class="small danger" onclick="updateOrderStatus('${esc(o.id)}','rejected')">Reject</button>` : ''}
+          ${o.status === 'pending' ? `<button class="small success" onclick="confirmAction('Accept order and notify customer via WhatsApp?', () => updateOrderStatus('${esc(o.id)}','accepted'))">Accept</button>` : ''}
+          ${o.status === 'pending' ? `<button class="small danger" onclick="confirmAction('Reject this order and notify customer?', () => updateOrderStatus('${esc(o.id)}','rejected'))">Reject</button>` : ''}
+          ${o.status === 'accepted' ? `<button class="small outline" onclick="updateOrderStatus('${esc(o.id)}','preparing')">Preparing</button>` : ''}
+          ${o.status === 'preparing' ? `<button class="small outline" onclick="updateOrderStatus('${esc(o.id)}','ready')">Ready</button>` : ''}
+          ${(o.status === 'ready' || o.status === 'preparing') && o.order_type === 'delivery' ? `<button class="small outline" onclick="updateOrderStatus('${esc(o.id)}','out_for_delivery')">Out for Delivery</button>` : ''}
+          ${['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(o.status) ? `<button class="small success" onclick="updateOrderStatus('${esc(o.id)}','completed')">Completed</button>` : ''}
+          ${['pending', 'accepted', 'preparing'].includes(o.status) ? `<button class="small secondary" onclick="updateOrderStatus('${esc(o.id)}','cancelled')">Cancel</button>` : ''}
         </div>
       </div>
-      <div>${esc(o.items_summary)} ${o.total_amount ? `· Est. ₹${esc(o.total_amount)}` : ''}</div>
-      <div class="muted">Address: ${esc(o.delivery_address)} · Phone: ${esc(o.customer_phone)}</div>
+      <div style="margin:6px 0"><strong>${esc(o.items_summary)}</strong> ${o.total_amount ? `· <strong>₹${esc(o.total_amount)}</strong>` : ''}</div>
+      <div class="muted">${o.order_type === 'delivery' ? `Address: ${esc(o.delivery_address)} · ` : 'Pickup Order · '}Contact: ${esc(o.customer_phone)} · Created: ${new Date(o.created_at).toLocaleString()}</div>
+      <div class="btn-row" style="margin-top:8px">
+        ${staffList.length ? `
+          <select style="width:auto;margin:0;padding:5px 8px" onchange="assignOrderStaff('${esc(o.id)}', this.value)">
+            <option value="">Assign Staff...</option>
+            ${staffList.map(s => `<option value="${esc(s.id)}" ${o.assigned_staff_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+          </select>
+        ` : ''}
+        <input id="ordNote_${esc(o.id)}" value="${esc(o.staff_notes || '')}" placeholder="Internal staff note..." style="margin:0;padding:5px 8px;flex:1;min-width:160px" />
+        <button class="small secondary" onclick="saveOrderNote('${esc(o.id)}')">Save Note</button>
+      </div>
     </div>
-  `).join('') || '<div class="empty-state">No orders yet.</div>';
+  `).join('') || '<div class="empty-state">No orders match the current filter.</div>';
 }
 
 async function updateOrderStatus(id, status) {
   await api(`/api/orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) });
   toast('Order status: ' + status);
   await loadOrders();
+}
+
+async function assignOrderStaff(id, staffId) {
+  await api(`/api/orders/${id}/assign`, { method: 'PUT', body: JSON.stringify({ staffId: staffId || null }) });
+  toast('Staff assigned to order');
+}
+
+async function saveOrderNote(id) {
+  const note = document.getElementById('ordNote_' + id)?.value || '';
+  await api(`/api/orders/${id}/notes`, { method: 'PUT', body: JSON.stringify({ staffNotes: note }) });
+  toast('Order note saved');
 }
 
 // === PRODUCTS & PDF MENU EXTRACTION ===

@@ -371,6 +371,18 @@ const MIGRATIONS = [
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `
+  },
+  {
+    id: '002_restaurant_order_upgrades',
+    sql: `
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal_amount TEXT NOT NULL DEFAULT '';
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS assigned_staff_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_orders_idempotency
+        ON orders(business_id, idempotency_key)
+        WHERE idempotency_key IS NOT NULL AND idempotency_key <> '';
+      ALTER TABLE pdf_extractions ADD COLUMN IF NOT EXISTS stored_filename TEXT NOT NULL DEFAULT '';
+    `
   }
 ];
 

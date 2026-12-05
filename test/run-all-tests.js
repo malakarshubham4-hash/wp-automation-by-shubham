@@ -484,22 +484,23 @@ async function runSuite() {
     await sendR('Vikram Rao', 2);
     await sendR('Paneer Tikka', 3);
     await sendR('2', 4);
-    await sendR('45 MG Road', 5);
-    await sendR('919733330001', 6);
-    await sendR('YES', 7);
+    await sendR('delivery', 5);
+    await sendR('45 MG Road, Sector 5', 6);
+    await sendR('919733330001', 7);
+    await sendR('YES', 8);
 
     const orders = (await reqJson(base, '/api/orders', { headers: { authorization: 'Bearer ' + bizBAdminToken } })).body.orders;
     assert.strictEqual(orders.length, 1);
     assert.strictEqual(orders[0].status, 'pending');
 
-    // Staff confirms order
+    // Staff accepts order (backward-compatible 'confirmed' maps to 'accepted')
     const ordConf = await reqJson(base, `/api/orders/${orders[0].id}/status`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bizBAdminToken },
       body: JSON.stringify({ status: 'confirmed' })
     });
     assert.strictEqual(ordConf.status, 200);
-    assert.strictEqual(ordConf.body.order.status, 'confirmed');
+    assert.strictEqual(ordConf.body.order.status, 'accepted');
   });
 
   // 11. Cancellation & Reschedule + JSON Migration

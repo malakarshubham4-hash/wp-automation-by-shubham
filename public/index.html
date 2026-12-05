@@ -360,8 +360,25 @@
         <!-- 8. ORDERS -->
         <section id="sec-orders" class="section-view hidden">
           <h1 class="page-title">Orders</h1>
-          <p class="page-sub">Customer food & product orders. Staff approves and updates fulfillment stages.</p>
+          <p class="page-sub">Customer food & product orders. Staff approves, assigns, adds notes, and updates fulfillment stages.</p>
+          <div class="grid" id="ordersKpis" style="margin-bottom:16px"></div>
           <div class="card">
+            <div class="item-head" style="margin-bottom:12px">
+              <div class="btn-row">
+                <select id="orderFilterStatus" style="width:auto;margin:0" onchange="loadOrders()">
+                  <option value="">All Statuses</option>
+                  <option value="pending">Pending Approval</option>
+                  <option value="accepted">Accepted</option>
+                  <option value="preparing">Preparing</option>
+                  <option value="ready">Ready</option>
+                  <option value="out_for_delivery">Out for Delivery</option>
+                  <option value="completed">Completed</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <input id="orderSearch" placeholder="Search customer, phone, order ID..." style="width:240px;margin:0" oninput="loadOrders()" />
+              </div>
+            </div>
             <div id="ordersList" class="list"></div>
           </div>
         </section>

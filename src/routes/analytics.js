@@ -12,7 +12,7 @@ router.get('/analytics', requireAuth, async (req, res) => {
     db.query('SELECT from_me, created_at FROM messages WHERE business_id = $1', [bizId]),
     db.query('SELECT status FROM appointments WHERE business_id = $1', [bizId]),
     db.query('SELECT status FROM bookings WHERE business_id = $1', [bizId]),
-    db.query('SELECT status FROM orders WHERE business_id = $1', [bizId]),
+    db.query('SELECT status, total_amount, created_at FROM orders WHERE business_id = $1', [bizId]),
     db.query('SELECT COUNT(*)::int AS cnt FROM campaigns WHERE business_id = $1', [bizId]),
     db.query('SELECT COUNT(*)::int AS cnt FROM products WHERE business_id = $1', [bizId]),
     db.query('SELECT COUNT(*)::int AS cnt FROM faqs WHERE business_id = $1', [bizId])
@@ -47,6 +47,14 @@ router.get('/analytics', requireAuth, async (req, res) => {
     }
   }
 
+  const todayOrders = ordersRes.rows.filter(o => new Date(o.created_at).toISOString().slice(0, 10) === today).length;
+  const pendingOrders = ordersRes.rows.filter(o => o.status === 'pending').length;
+  const acceptedOrders = ordersRes.rows.filter(o => ['accepted', 'confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.status)).length;
+  const completedOrders = ordersRes.rows.filter(o => o.status === 'completed').length;
+  const verifiedRevenue = ordersRes.rows
+    .filter(o => ['accepted', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'completed'].includes(o.status))
+    .reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+
   return res.json({
     ok: true,
     analytics: {
@@ -62,7 +70,11 @@ router.get('/analytics', requireAuth, async (req, res) => {
       pendingAppointments: aptsRes.rows.filter(a => a.status === 'pending').length,
       confirmedAppointments: aptsRes.rows.filter(a => a.status === 'confirmed').length,
       orders: ordersRes.rows.length,
-      pendingOrders: ordersRes.rows.filter(o => o.status === 'pending').length,
+      todayOrders,
+      pendingOrders,
+      acceptedOrders,
+      completedOrders,
+      totalRevenue: verifiedRevenue,
       products: productsRes.rows[0]?.cnt || 0,
       faqs: faqsRes.rows[0]?.cnt || 0,
       byStatus,

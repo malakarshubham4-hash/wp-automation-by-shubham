@@ -1,5 +1,9 @@
 const express = require('express');
+const fs = require('fs');
+const fsp = require('fs/promises');
+const path = require('path');
 const db = require('../db/client');
+const env = require('../config/env');
 const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -77,14 +81,21 @@ router.post(
       const extracted = await extractMenuFromPdfBuffer(req.file.buffer);
       const extractionId = makeId('pdf');
 
+      // Store original validated PDF safely inside isolated tenant upload directory
+      const safeBizDir = path.join(env.UPLOAD_DIR, String(req.tenantId).replace(/[^a-zA-Z0-9_-]/g, '_'));
+      await fsp.mkdir(safeBizDir, { recursive: true });
+      const storedFilename = `${extractionId}.pdf`;
+      await fsp.writeFile(path.join(safeBizDir, storedFilename), req.file.buffer);
+
       const ins = await db.query(
-        `INSERT INTO pdf_extractions (id, business_id, filename, raw_text, extracted_items, status, uploaded_by)
-         VALUES ($1,$2,$3,$4,$5::jsonb,'pending_review',$6)
+        `INSERT INTO pdf_extractions (id, business_id, filename, stored_filename, raw_text, extracted_items, status, uploaded_by)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,'pending_review',$7)
          RETURNING *`,
         [
           extractionId,
           req.tenantId,
           String(req.file.originalname || 'menu.pdf').slice(0, 120),
+          storedFilename,
           extracted.rawText.slice(0, 50000),
           JSON.stringify(extracted.items),
           req.auth.userId || null
@@ -195,46 +206,73 @@ router.post('/menu/pdf-extractions/:id/approve', requireAuth, requireRole('busin
 // === ORDERS ===
 router.get('/orders', requireAuth, async (req, res) => {
   const params = [req.tenantId];
-  let sql = 'SELECT * FROM orders WHERE business_id = $1';
+  let sql = `SELECT o.*, u.name AS assigned_staff_name
+             FROM orders o
+             LEFT JOIN users u ON u.id = o.assigned_staff_id
+             WHERE o.business_id = $1`;
   if (req.query.status) {
-    params.push(String(req.query.status));
-    sql += ` AND status = $${params.length}`;
+    params.push(String(req.query.status).toLowerCase());
+    sql += ` AND o.status = $${params.length}`;
   }
-  sql += ' ORDER BY created_at DESC LIMIT 500';
+  sql += ' ORDER BY o.created_at DESC LIMIT 500';
   const r = await db.query(sql, params);
   return res.json({ ok: true, orders: r.rows });
 });
 
 router.put('/orders/:id/status', requireAuth, requireRole('staff'), async (req, res) => {
-  const allowed = new Set(['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed', 'rejected', 'cancelled']);
-  const status = String(req.body?.status || '').toLowerCase();
+  const allowed = new Set(['pending', 'accepted', 'rejected', 'preparing', 'ready', 'out_for_delivery', 'completed', 'cancelled']);
+  let status = String(req.body?.status || '').toLowerCase();
+  // Backward-compatible alias: 'confirmed' -> 'accepted'
+  if (status === 'confirmed') status = 'accepted';
   if (!allowed.has(status)) return res.status(400).json({ ok: false, error: 'Invalid order status' });
+
+  let assignedStaffId = req.body?.assignedStaffId;
+  if (assignedStaffId) {
+    const uRes = await db.query('SELECT id FROM users WHERE id = $1 AND business_id = $2', [assignedStaffId, req.tenantId]);
+    if (!uRes.rows.length) return res.status(404).json({ ok: false, error: 'Assigned staff member not found' });
+  } else {
+    assignedStaffId = null;
+  }
 
   const upd = await db.query(
     `UPDATE orders SET
       status = $3,
       staff_notes = COALESCE($4, staff_notes),
-      confirmed_by = CASE WHEN $3 = 'confirmed' THEN $5 ELSE confirmed_by END,
-      confirmed_at = CASE WHEN $3 = 'confirmed' THEN NOW() ELSE confirmed_at END,
+      assigned_staff_id = COALESCE($5, assigned_staff_id),
+      confirmed_by = CASE WHEN $3 = 'accepted' THEN $6 ELSE confirmed_by END,
+      confirmed_at = CASE WHEN $3 = 'accepted' THEN NOW() ELSE confirmed_at END,
       updated_at = NOW()
      WHERE id = $1 AND business_id = $2
      RETURNING *`,
-    [req.params.id, req.tenantId, status, req.body?.staffNotes ?? null, req.auth.userId || null]
+    [req.params.id, req.tenantId, status, req.body?.staffNotes ?? null, assignedStaffId, req.auth.userId || null]
   );
 
   const order = upd.rows[0];
   if (!order) return res.status(404).json({ ok: false, error: 'Order not found' });
 
+  await repo.writeAuditLog({
+    businessId: req.tenantId,
+    userId: req.auth.userId,
+    userEmail: req.auth.email,
+    userRole: req.auth.role,
+    action: `order.${status}`,
+    resourceType: 'order',
+    resourceId: order.id,
+    details: { status, staffNotes: req.body?.staffNotes || '' },
+    ipAddress: req.ip
+  });
+
   let waNotified = false;
-  if (order.jid && ['confirmed', 'preparing', 'out_for_delivery', 'completed', 'rejected', 'cancelled'].includes(status)) {
+  if (order.jid && ['accepted', 'preparing', 'ready', 'out_for_delivery', 'completed', 'rejected', 'cancelled'].includes(status)) {
     try {
       const msgMap = {
-        confirmed: `Thank you ${order.customer_name}! Your order (${order.items_summary}) is CONFIRMED by our restaurant staff.`,
-        preparing: `Update for ${order.customer_name}: Your order (${order.items_summary}) is now being prepared.`,
-        out_for_delivery: `Good news ${order.customer_name}! Your order is out for delivery.`,
-        completed: `Your order is completed. Thank you for ordering with us!`,
-        rejected: `Sorry ${order.customer_name}, your order request could not be accepted.${req.body?.staffNotes ? ' Reason: ' + req.body.staffNotes : ''}`,
-        cancelled: `Your order (${order.items_summary}) has been cancelled.`
+        accepted: `Good news! 🎉 Aapka order ${order.id} restaurant ne accept kar liya hai.\n\nThank you for choosing us! 😊`,
+        preparing: `Update: Aapka order ${order.id} (${order.items_summary}) abhi prepare ho raha hai. 🍳`,
+        ready: `Good news! Aapka order ${order.id} ready hai! 😊`,
+        out_for_delivery: `Good news! 🛵 Aapka order ${order.id} delivery ke liye nikal chuka hai.`,
+        completed: `Aapka order ${order.id} complete ho gaya hai. Order karne ke liye dhanyavaad! 🙏`,
+        rejected: `Sorry! Filhaal aapki order request accept nahi ho paayi.\n\nMore information ke liye hamare staff se baat kar sakte hain.`,
+        cancelled: `Aapka order ${order.id} cancel kar diya gaya hai.`
       };
       await waManager.sendText(req.tenantId, order.jid, msgMap[status], { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
       waNotified = true;
@@ -242,6 +280,30 @@ router.put('/orders/:id/status', requireAuth, requireRole('staff'), async (req, 
   }
 
   return res.json({ ok: true, order, waNotified });
+});
+
+router.put('/orders/:id/notes', requireAuth, requireRole('staff'), async (req, res) => {
+  const notes = String(req.body?.staffNotes || '').trim();
+  const upd = await db.query(
+    `UPDATE orders SET staff_notes = $3, updated_at = NOW() WHERE id = $1 AND business_id = $2 RETURNING *`,
+    [req.params.id, req.tenantId, notes]
+  );
+  if (!upd.rows.length) return res.status(404).json({ ok: false, error: 'Order not found' });
+  return res.json({ ok: true, order: upd.rows[0] });
+});
+
+router.put('/orders/:id/assign', requireAuth, requireRole('staff'), async (req, res) => {
+  const staffId = req.body?.staffId || null;
+  if (staffId) {
+    const uRes = await db.query('SELECT id FROM users WHERE id = $1 AND business_id = $2', [staffId, req.tenantId]);
+    if (!uRes.rows.length) return res.status(404).json({ ok: false, error: 'Staff member not found' });
+  }
+  const upd = await db.query(
+    `UPDATE orders SET assigned_staff_id = $3, updated_at = NOW() WHERE id = $1 AND business_id = $2 RETURNING *`,
+    [req.params.id, req.tenantId, staffId]
+  );
+  if (!upd.rows.length) return res.status(404).json({ ok: false, error: 'Order not found' });
+  return res.json({ ok: true, order: upd.rows[0] });
 });
 
 module.exports = router;
