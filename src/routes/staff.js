@@ -1,0 +1,79 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const db = require('../db/client');
+const repo = require('../db/repositories');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const { makeId } = require('../utils/text');
+
+const router = express.Router();
+
+router.get('/', requireAuth, async (req, res) => {
+  const r = await db.query(
+    `SELECT id, email, name, role_key, active, last_login_at, created_at
+     FROM users WHERE business_id = $1 ORDER BY created_at DESC`,
+    [req.tenantId]
+  );
+  return res.json({ ok: true, staff: r.rows });
+});
+
+router.post('/', requireAuth, requireRole('business_admin'), async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const name = String(req.body?.name || '').trim();
+    const password = String(req.body?.password || '');
+    const roleKey = ['staff', 'viewer', 'business_admin'].includes(req.body?.role) ? req.body.role : 'staff';
+
+    if (!email || !name || password.length < 8) {
+      return res.status(400).json({ ok: false, error: 'Name, valid email, and password (min 8 chars) are required' });
+    }
+
+    const exists = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (exists.rows.length) {
+      return res.status(409).json({ ok: false, error: 'A user with this email already exists' });
+    }
+
+    const id = makeId('usr');
+    const hash = await bcrypt.hash(password, 10);
+    await db.query(
+      `INSERT INTO users (id, business_id, email, name, password_hash, role_key, active)
+       VALUES ($1,$2,$3,$4,$5,$6,TRUE)`,
+      [id, req.tenantId, email, name, hash, roleKey]
+    );
+
+    await repo.writeAuditLog({
+      businessId: req.tenantId,
+      userId: req.auth.userId,
+      userEmail: req.auth.email,
+      userRole: req.auth.role,
+      action: 'staff.create',
+      resourceType: 'user',
+      resourceId: id,
+      details: { email, role: roleKey },
+      ipAddress: req.ip
+    });
+
+    return res.status(201).json({ ok: true, user: { id, email, name, role_key: roleKey, active: true } });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.put('/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
+  const target = await db.query('SELECT id, role_key FROM users WHERE id = $1 AND business_id = $2', [req.params.id, req.tenantId]);
+  if (!target.rows.length) return res.status(404).json({ ok: false, error: 'Staff member not found' });
+
+  const nextRole = req.body?.role && ['staff', 'viewer', 'business_admin'].includes(req.body.role) ? req.body.role : null;
+  const upd = await db.query(
+    `UPDATE users SET
+      name = COALESCE($3, name),
+      role_key = COALESCE($4, role_key),
+      active = COALESCE($5, active),
+      updated_at = NOW()
+     WHERE id = $1 AND business_id = $2
+     RETURNING id, email, name, role_key, active`,
+    [req.params.id, req.tenantId, req.body?.name ?? null, nextRole, req.body?.active !== undefined ? !!req.body.active : null]
+  );
+  return res.json({ ok: true, user: upd.rows[0] });
+});
+
+module.exports = router;

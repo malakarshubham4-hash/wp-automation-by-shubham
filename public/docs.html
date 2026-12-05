@@ -1,31 +1,73 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WP Automation by Ritik Docs</title><style>body{font-family:system-ui;max-width:960px;margin:30px auto;padding:0 16px;line-height:1.55;background:#f8fafc;color:#0f172a}section{background:white;border:1px solid #e2e8f0;border-radius:16px;padding:18px;margin:14px 0}code,pre{background:#0b1020;color:#d1e7dd;border-radius:10px}code{padding:2px 6px}pre{padding:12px;overflow:auto}a{color:#128c7e}</style></head><body>
-<h1>WP Automation by Ritik — Docs</h1>
-<p>Hostinger-ready WhatsApp Automation/CRM template using Node.js + Baileys QR login.</p>
-<section><h2>Deploy on Hostinger</h2><ol><li>Connect GitHub repo.</li><li>Branch: <code>main</code></li><li>Framework: <code>Express</code></li><li>Root directory: <code>./</code></li><li>Start command: <code>npm start</code></li><li>Env: <code>API_KEY=your-secret</code></li><li>Recommended env: <code>DATA_DIR=/home/YOUR_USER/.wp-automation-by-ritik</code></li></ol></section>
-<section><h2>Dashboard Flow</h2><ol><li>Open your Hostinger app URL.</li><li>Enter API key and save.</li><li>Scan QR from WhatsApp → Linked devices.</li><li>Apply business preset in Settings.</li><li>Test keyword replies like <code>menu</code>, <code>appointment</code>, <code>demo</code>.</li></ol></section>
-<section><h2>API Auth</h2><p>Pass API key with:</p><pre>x-api-key: your-secret</pre><p>or</p><pre>Authorization: Bearer your-secret</pre></section>
-<section><h2>Main API Routes</h2><pre>GET  /health
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BOT MAHARAJ — Documentation</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body style="padding:28px 18px;max-width:980px;margin:0 auto">
+  <div class="brand-lockup" style="margin-bottom:22px">
+    <div class="brand-emblem">
+      <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+        <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="#d4af37"/>
+        <rect x="14" y="24" width="36" height="28" rx="9" stroke="#f5d77a" stroke-width="3" fill="#121218"/>
+        <circle cx="25" cy="36" r="3.5" fill="#f5d77a"/>
+        <circle cx="39" cy="36" r="3.5" fill="#f5d77a"/>
+        <path d="M24 44H40" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">BOT MAHARAJ — Documentation</div>
+      <div class="brand-tagline">Aapka Business, Ab Smart!</div>
+    </div>
+  </div>
+
+  <div class="list">
+    <div class="card">
+      <h2>1. Architecture Overview</h2>
+      <p class="muted">Multi-tenant Node.js + Express + Baileys WhatsApp Automation SaaS backed by PostgreSQL with strict tenant isolation, durable per-customer queues, human-first rule automation, and optional AI fallback.</p>
+    </div>
+    <div class="card">
+      <h2>2. Authentication & Roles</h2>
+      <p class="muted">Supports JWT user sessions (<code>super_admin</code>, <code>business_admin</code>, <code>staff</code>, <code>viewer</code>) via <code>POST /api/auth/login</code>, plus scoped <code>x-api-key</code> integration tokens.</p>
+    </div>
+    <div class="card">
+      <h2>3. Core API Endpoints</h2>
+      <pre class="out">POST /api/auth/login
+POST /api/auth/register
+GET  /api/auth/me
+
+GET  /api/superadmin/overview
+GET  /api/superadmin/businesses
+POST /api/superadmin/businesses
+PUT  /api/superadmin/businesses/:id/modules
+
 GET  /api/status
-GET  /api/analytics
-GET  /api/presets
-POST /api/presets/apply
-GET  /api/contacts
-POST /api/contacts
-GET  /api/contacts.csv
-GET  /api/messages
-GET  /api/followups
-POST /api/followups
-GET  /api/templates
-POST /api/templates
-GET  /api/campaigns
-POST /api/campaigns
-POST /api/send
-POST /api/broadcast
-PUT  /api/integrations
+GET  /api/qr
 POST /api/reconnect
-POST /api/logout</pre></section>
-<section><h2>Business Presets</h2><p>Included: Restaurant/Cafe, Doctor/Clinic, Tutor/Coaching, Salon/Spa, Real Estate, E-commerce, Freelancer/Service Provider.</p></section>
-<section><h2>Important Note</h2><p>This uses WhatsApp Web QR login via Baileys. It is excellent for demos and small business automation, but it is not the official Meta Cloud API.</p></section>
-<p><a href="/">Back to dashboard</a></p>
-</body></html>
+POST /api/logout
+
+GET  /api/inbox/conversations
+GET  /api/inbox/conversations/:jid/messages
+POST /api/inbox/conversations/:jid/reply
+POST /api/inbox/conversations/:jid/takeover
+POST /api/inbox/conversations/:jid/resume
+
+GET  /api/appointments
+PUT  /api/appointments/:id/status
+GET  /api/bookings
+PUT  /api/bookings/:id
+GET  /api/orders
+PUT  /api/orders/:id/status
+
+POST /api/menu/pdf-upload
+POST /api/menu/pdf-extractions/:id/approve
+GET  /api/faqs
+GET  /api/rate-lists
+GET  /api/analytics</pre>
+    </div>
+    <p><a href="/">Back to BOT MAHARAJ Dashboard</a></p>
+  </div>
+</body>
+</html>

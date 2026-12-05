@@ -1,11 +1,19 @@
 const { spawn } = require('child_process');
 const assert = require('assert');
+const os = require('os');
+const path = require('path');
 
 const PORT = 34567;
 const API_KEY = 'test-key';
 let logs = '';
 const child = spawn(process.execPath, ['src/server.js'], {
-  env: { ...process.env, PORT: String(PORT), API_KEY, SKIP_WA_START: '1', DATA_DIR: '/tmp/wp-automation-smoke-' + Date.now() },
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    API_KEY,
+    SKIP_WA_START: '1',
+    DATA_DIR: path.join(os.tmpdir(), 'bot-maharaj-smoke-' + Date.now())
+  },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 child.stdout.on('data', d => { logs += d.toString(); });
@@ -15,7 +23,7 @@ const base = `http://127.0.0.1:${PORT}`;
 const headers = { 'content-type': 'application/json', 'x-api-key': API_KEY };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function waitForServer() {
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 80; i++) {
     try { const r = await fetch(base + '/health'); if (r.ok) return; } catch (_) {}
     if (child.exitCode !== null) throw new Error('server exited early: ' + logs);
     await wait(250);

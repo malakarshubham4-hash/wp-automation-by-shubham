@@ -3,176 +3,600 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>WP AUTOMATION</title>
-  <style>
-    :root{--green:#128c7e;--green2:#25d366;--dark:#0f172a;--muted:#64748b;--bg:#f1f5f4;--card:#fff;--line:#e2e8f0;--red:#dc2626;--amber:#d97706;--blue:#2563eb}*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:var(--bg);color:var(--dark)}header{background:linear-gradient(135deg,#075e54,#128c7e 55%,#25d366);color:white;padding:26px 18px}.wrap{max-width:1280px;margin:auto}h1{margin:0;font-size:30px}h2{margin:0 0 12px}p{color:var(--muted)}header p{color:#eafff7}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:white;color:var(--dark);border:1px solid var(--line)}.tabs button.active{background:var(--dark);color:white}.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 10px 25px #00000008}.span3{grid-column:span 3}.span4{grid-column:span 4}.span5{grid-column:span 5}.span6{grid-column:span 6}.span7{grid-column:span 7}.span8{grid-column:span 8}.span12{grid-column:span 12}input,textarea,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;margin:5px 0 10px;font:inherit;background:white}textarea{min-height:86px}button{border:0;background:var(--green);color:white;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}button.secondary{background:#111827}button.danger{background:var(--red)}button.small{padding:6px 9px;font-size:12px}.pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#eef2ff;margin:2px;font-size:12px}.ok{color:var(--green)}.bad{color:var(--red)}.metric{font-size:30px;font-weight:800}.list{display:grid;gap:8px}.item{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.kanban{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.col{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:10px;min-height:180px}.col h3{margin:0 0 8px;font-size:14px}.lead{background:white;border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0}.hidden{display:none}pre{white-space:pre-wrap;background:#0b1020;color:#d1e7dd;padding:12px;border-radius:12px;max-height:260px;overflow:auto}@media(max-width:900px){.grid{display:block}.card{margin:12px 0}.kanban{grid-template-columns:1fr}.span3,.span4,.span5,.span6,.span7,.span8,.span12{grid-column:auto}}
-  </style>
+  <title>BOT MAHARAJ — Aapka Business, Ab Smart!</title>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-<header><div class="wrap"><h1>WP AUTOMATION 🛠️</h1><p>WhatsApp-first CRM by Shubham: capture leads, organize conversations, automate replies, follow up, and run campaigns.</p></div></header>
-<main class="wrap">
-  <div class="tabs"><button class="active" onclick="tab('overview',this)">Overview</button><button onclick="tab('leads',this)">Leads</button><button onclick="tab('pipeline',this)">Pipeline</button><button onclick="tab('bookings',this)">Bookings</button><button onclick="tab('campaigns',this)">Campaigns</button><button onclick="tab('templates',this)">Templates</button><button onclick="tab('flows',this)">Flows</button><button onclick="tab('settings',this)">Settings</button><button onclick="location.href='/docs.html'">Docs</button></div>
 
-  <section id="overview" class="page grid">
-    <div class="card span4"><h2>API Key</h2><input id="apiKey" type="password" placeholder="API_KEY"><button onclick="saveKey()">Save Key</button></div>
-    <div class="card span4"><h2>WhatsApp</h2><h3 id="status">Loading...</h3><p id="statusHelp"></p><button onclick="loadAll()">Refresh</button> <button class="secondary" onclick="reconnect('fresh')">Reconnect (New QR)</button><div id="qr"></div></div>
-    <div class="card span4"><h2>Quick Send</h2><input id="sendTo" placeholder="91XXXXXXXXXX"><textarea id="sendText" placeholder="Message"></textarea><button onclick="sendMsg()">Send</button><pre id="sendOut"></pre></div>
-    <div class="card span3"><p>Total Leads</p><div class="metric" id="mContacts">0</div></div><div class="card span3"><p>Messages</p><div class="metric" id="mMessages">0</div></div><div class="card span3"><p>Due Follow-ups</p><div class="metric" id="mDue">0</div></div><div class="card span3"><p>Bookings</p><div class="metric" id="mBookings">0</div></div>
-    <div class="card span6"><h2>Recent Messages</h2><div id="messages" class="list"></div></div><div class="card span6"><h2>Due Follow-ups</h2><div id="followups" class="list"></div></div>
+  <!-- AUTH VIEW -->
+  <section id="authShell" class="auth-shell">
+    <div class="auth-card">
+      <div class="brand-lockup" style="margin-bottom:18px">
+        <div class="brand-emblem">
+          <svg width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="#d4af37"/>
+            <rect x="14" y="24" width="36" height="28" rx="9" stroke="#f5d77a" stroke-width="3" fill="#121218"/>
+            <circle cx="25" cy="36" r="3.5" fill="#f5d77a"/>
+            <circle cx="39" cy="36" r="3.5" fill="#f5d77a"/>
+            <path d="M24 44H40" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">BOT MAHARAJ</div>
+          <div class="brand-tagline">Aapka Business, Ab Smart!</div>
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:14px">
+        <button id="tabLoginBtn" class="small" type="button" onclick="toggleAuthMode('login')">Sign In</button>
+        <button id="tabRegisterBtn" class="small secondary" type="button" onclick="toggleAuthMode('register')">Create Business</button>
+        <button id="tabKeyBtn" class="small secondary" type="button" onclick="toggleAuthMode('apikey')">API Key</button>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <label for="loginEmail">Work Email</label>
+        <input id="loginEmail" type="email" placeholder="admin@botmaharaj.local" required />
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" placeholder="Enter password" required />
+        <button type="submit" style="width:100%">Sign In to Workspace</button>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+        <label for="regBizName">Business Name</label>
+        <input id="regBizName" placeholder="e.g. Royal Smile Dental Clinic" required />
+        <label for="regBizType">Business Category</label>
+        <select id="regBizType">
+          <option value="doctor">Dental / Medical Clinic</option>
+          <option value="restaurant">Restaurant / Cafe</option>
+          <option value="salon">Salon / Spa</option>
+          <option value="tutor">Coaching / Tutor Centre</option>
+          <option value="realestate">Real Estate</option>
+          <option value="ecommerce">E-commerce Store</option>
+          <option value="freelancer">Other Service Business</option>
+        </select>
+        <label for="regName">Your Full Name</label>
+        <input id="regName" placeholder="Owner / Admin Name" required />
+        <label for="regEmail">Email</label>
+        <input id="regEmail" type="email" placeholder="owner@clinic.com" required />
+        <label for="regPassword">Password (min 8 chars)</label>
+        <input id="regPassword" type="password" minlength="8" required />
+        <button type="submit" style="width:100%">Create Business Account</button>
+      </form>
+
+      <form id="apiKeyForm" class="hidden" onsubmit="handleApiKeyLogin(event)">
+        <label for="apiKeyInput">Scoped Business API Key</label>
+        <input id="apiKeyInput" type="password" placeholder="Enter API Key" required />
+        <button type="submit" style="width:100%">Authenticate with API Key</button>
+      </form>
+
+      <p id="authError" class="muted" style="color:#fca5a5;margin-top:10px"></p>
+    </div>
   </section>
 
-  <section id="leads" class="page grid hidden">
-    <div class="card span5"><h2>Add / Update Lead</h2><input id="leadPhone" placeholder="Phone"><input id="leadName" placeholder="Name"><input id="leadTags" placeholder="Tags comma separated"><input id="leadSource" placeholder="Source e.g. WhatsApp, Instagram"><input id="leadValue" placeholder="Lead value"><input id="leadFollow" placeholder="Next follow-up e.g. 2026-05-18 11:00"><select id="leadStatus"><option>new</option><option>contacted</option><option>qualified</option><option>won</option><option>lost</option></select><textarea id="leadNotes" placeholder="Notes"></textarea><button onclick="saveLead()">Save Lead</button><pre id="leadOut"></pre></div>
-    <div class="card span7"><h2>Contacts / Leads</h2><input id="leadSearch" placeholder="Search leads" oninput="loadContacts()"><button onclick="exportCsv()">Export CSV</button><div id="contacts" class="list"></div></div>
-  </section>
+  <!-- MAIN SAAS SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <div class="brand-lockup">
+          <div class="brand-emblem" style="width:38px;height:38px">
+            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M14 22L20 10L32 18L44 10L50 22H14Z" fill="#d4af37"/>
+              <rect x="14" y="24" width="36" height="28" rx="9" stroke="#f5d77a" stroke-width="3" fill="#121218"/>
+              <circle cx="25" cy="36" r="3.5" fill="#f5d77a"/>
+              <circle cx="39" cy="36" r="3.5" fill="#f5d77a"/>
+              <path d="M24 44H40" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title" style="font-size:15px">BOT MAHARAJ</div>
+            <div class="brand-tagline" style="font-size:10px">Aapka Business, Ab Smart!</div>
+          </div>
+        </div>
+      </div>
 
-  <section id="pipeline" class="page hidden"><div class="card"><h2>Lead Pipeline</h2><div class="kanban" id="pipelineBoard"></div></div></section>
+      <nav class="nav-scroll" id="sidebarNav">
+        <div id="superAdminNavGroup" class="hidden">
+          <div class="nav-group-label">Platform</div>
+          <button class="nav-btn" data-section="superadmin" onclick="navigate('superadmin', this)">Super Admin Console</button>
+        </div>
 
-  <section id="bookings" class="page hidden"><div class="card"><h2>Bookings / Appointments</h2><p>Completed conversation flows appear here as clean business records.</p><button onclick="exportBookings()">Export Bookings CSV</button><div id="bookingsTable" class="list"></div></div></section>
+        <div class="nav-group-label">Command Center</div>
+        <button class="nav-btn active" data-section="overview" onclick="navigate('overview', this)">Overview</button>
+        <button class="nav-btn" data-section="whatsapp" onclick="navigate('whatsapp', this)">WhatsApp Connections</button>
+        <button class="nav-btn" data-section="inbox" data-module="inbox" onclick="navigate('inbox', this)">Shared Inbox</button>
 
-  <section id="campaigns" class="page grid hidden">
-    <div class="card span5"><h2>Broadcast / Campaign</h2><input id="campName" placeholder="Campaign name"><select id="campFilter"><option value="">All contacts</option><option value="tag">By tag</option><option value="status">By status</option></select><input id="campFilterValue" placeholder="Tag or status value"><select id="campTemplate"></select><textarea id="campMsg" placeholder="Or custom message. Use {{name}}, {{phone}}"></textarea><input id="campDelay" placeholder="Delay ms e.g. 3000" value="3000"><button onclick="runCampaign()">Start Campaign</button><pre id="campOut"></pre></div>
-    <div class="card span7"><h2>Campaign History</h2><div id="campaignHistory" class="list"></div></div>
-  </section>
+        <div class="nav-group-label">Customers & CRM</div>
+        <button class="nav-btn" data-section="contacts" data-module="crm" onclick="navigate('contacts', this)">Contacts / CRM</button>
+        <button class="nav-btn" data-section="leads" data-module="leads" onclick="navigate('leads', this)">Leads</button>
 
-  <section id="templates" class="page grid hidden">
-    <div class="card span5"><h2>Message Template</h2><input id="tplName" placeholder="Template name"><textarea id="tplText" placeholder="Hi {{name}}, ..."></textarea><button onclick="saveTemplate()">Save Template</button><pre id="tplOut"></pre></div>
-    <div class="card span7"><h2>Templates</h2><div id="templatesList" class="list"></div></div>
-  </section>
+        <div class="nav-group-label">Operations</div>
+        <button class="nav-btn" data-section="appointments" data-module="appointments" onclick="navigate('appointments', this)">Appointments</button>
+        <button class="nav-btn" data-section="bookings" data-module="bookings" onclick="navigate('bookings', this)">Bookings</button>
+        <button class="nav-btn" data-section="orders" data-module="orders" onclick="navigate('orders', this)">Orders</button>
+        <button class="nav-btn" data-section="products" data-module="products" onclick="navigate('products', this)">Products / Menu</button>
 
-  <section id="flows" class="page hidden"><div class="card"><h2>Professional Conversation Flows</h2><p>These flows collect details step-by-step like a SaaS automation bot. Example: customer says 'book hotel' → bot asks name, date, time, guests, phone → saves lead.</p><div id="flowsList" class="list"></div><pre id="optionsOut"></pre></div></section>
+        <div class="nav-group-label">Knowledge & Automation</div>
+        <button class="nav-btn" data-section="faq" data-module="faq" onclick="navigate('faq', this)">FAQ</button>
+        <button class="nav-btn" data-section="ratelists" data-module="rate_lists" onclick="navigate('ratelists', this)">Rate Lists</button>
+        <button class="nav-btn" data-section="campaigns" data-module="campaigns" onclick="navigate('campaigns', this)">Campaigns</button>
+        <button class="nav-btn" data-section="templates" data-module="templates" onclick="navigate('templates', this)">Templates</button>
+        <button class="nav-btn" data-section="automations" data-module="automations" onclick="navigate('automations', this)">Automation Rules</button>
 
-  <section id="settings" class="page grid hidden">
-    <div class="card span6"><h2>Quick Setup (No Coding)</h2><p>For normal users: set business name + bot name and click one button.</p><input id="qsBusinessName" placeholder="Business Name"><input id="qsBotName" placeholder="Bot Name, e.g. Medical Assistant Bot">
-      <input id="qsBusinessAddress" placeholder="Full Business Address">
-<input id="qsGoogleMapsLink" type="url" placeholder="Google Maps Link"><button type="button" onclick="saveBusinessProfile()">Save Business Profile</button>
-<pre id="businessProfileOut"></pre><select id="qsType"><option value="restaurant">Restaurant</option><option value="doctor">Doctor/Clinic</option><option value="tutor">Tutor</option><option value="salon">Salon</option><option value="realestate">Real Estate</option><option value="ecommerce">Ecommerce</option><option value="freelancer" selected>Freelancer/Service</option></select><button onclick="quickSetup()">Use Recommended Setup</button><pre id="qsOut"></pre></div><div class="card span6"><h2>Bot Identity (for normal users)</h2><p>Set bot name and intro style. This is what customers see in auto replies.</p><input id="botName" placeholder="e.g. Medical Assistant Bot"><label><input id="botIntroEnabled" type="checkbox" checked> Add bot intro in replies</label><input id="introText" placeholder="Optional custom intro, e.g. Hi, this is CareBot."><select id="botTone"><option value="professional">Professional</option><option value="friendly">Friendly</option><option value="formal">Formal</option></select><button onclick="saveBotSettings()">Save Bot Identity</button><pre id="botOut"></pre><hr><h3>Timezone & Slot Planner</h3><select id="slotPreset"><option value="custom">Custom</option><option value="clinic">Clinic Standard</option><option value="restaurant">Restaurant Standard</option><option value="salon">Salon Standard</option><option value="tutor">Tutor Standard</option></select><button onclick="applySlotPreset()">Apply Slot Preset</button><label><input id="slotsEnabled" type="checkbox" checked> Enable slot validation</label><input id="timezone" placeholder="Timezone e.g. Asia/Kolkata"><textarea id="availableSlotsWeekday" placeholder="Weekday slots, one per line"></textarea><textarea id="availableSlotsWeekend" placeholder="Weekend slots, one per line"></textarea><button onclick="saveSlots()">Save Slots</button><pre id="slotOut"></pre></div>
-    <div class="card span6"><h2>Business Preset</h2><p>Choose business type. It will auto-load useful replies, templates, tags and customer flow.</p><select id="presetSelect"></select><label><input id="keepExistingPreset" type="checkbox" checked> Keep existing templates/replies</label><br><button onclick="applyPreset()">Apply Business Preset</button><pre id="presetOut"></pre></div>
-    <div class="card span6"><h2>Google Sheets Auto-Sync Link</h2><p>Simple method for users: click generate, copy the formula, paste it into Google Sheets cell A1. It automatically creates columns and keeps pulling latest CRM data.</p><button onclick="loadSheetLinks()">Generate Google Sheet Formula</button><pre id="sheetLinksOut"></pre></div><div class="card span6"><h2>Advanced Integrations</h2><p>Optional: paste Google Sheets Apps Script / Zapier / Make webhook URL. New messages and contact updates will be posted there.</p><input id="googleSheetsWebhook" placeholder="Google Sheets webhook"><input id="zapierWebhook" placeholder="Zapier webhook"><input id="makeWebhook" placeholder="Make webhook"><button onclick="saveIntegrations()">Save Integrations</button><pre id="intOut"></pre></div>
-    <div class="card span6"><h2>Restaurant Menu Items</h2><p>For restaurant preset: add food items here. Customer gets this list automatically when they reply MENU.</p><input id="productName" placeholder="Item name"><input id="productPrice" placeholder="Price (e.g. 249)"><input id="productCategory" placeholder="Category (e.g. Main Course)"><button onclick="saveProduct()">Add / Update Item</button><div id="products" class="list"></div></div>
-    <div class="card span6"><h2>Tasks / Follow-up Reminders</h2><input id="taskTitle" placeholder="Task title"><input id="taskPhone" placeholder="Phone"><input id="taskDue" placeholder="Due date/time"><button onclick="saveTask()">Add Task</button><div id="tasks" class="list"></div></div>
-  </section>
-</main>
-<script>
-const $=id=>document.getElementById(id);function byId(id){return document.getElementById(id)};let key=localStorage.getItem('apiKey')||'';if(byId('apiKey')) byId('apiKey').value=key;let contacts=[];let templates=[];let presets=[];let editingTemplateId='';
-function headers(){return {'content-type':'application/json','x-api-key':key}}function saveKey(){const el=byId('apiKey'); key=(el?.value||'').trim();localStorage.setItem('apiKey',key);loadAll()}function tab(id,btn){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));const pg=byId(id);if(pg)pg.classList.remove('hidden');document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));if(btn)btn.classList.add('active');loadAll()}
-async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{...headers(),...(opts.headers||{})}});const j=await r.json().catch(()=>({ok:false,error:'Bad JSON'}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
-async function safeRun(fn){try{return await fn()}catch(e){console.error(e);return null}}
-window.addEventListener('error',e=>console.error('UI error',e.message));
-window.addEventListener('unhandledrejection',e=>console.error('Promise error',e.reason));
-async function loadStatus(){try{const s=await api('/api/status');if(byId('status')) byId('status').textContent=s.connection;if(byId('status')) byId('status').className=s.connection==='open'?'ok':'bad';if(byId('statusHelp')) byId('statusHelp').textContent=s.connection==='open'?'Connected. Ready for automation.':'Scan QR if visible.';window._lastQrTs=window._lastQrTs||''; const qts=s.qrUpdatedAt||''; const qsrc=(window._lastQrTs===qts && window._lastQrSrc)?window._lastQrSrc:`/qr.png?t=${encodeURIComponent(qts||Date.now())}`; if(qts) window._lastQrTs=qts; window._lastQrSrc=qsrc; if(byId('qr')) byId('qr').innerHTML=s.qrAvailable?`<img src="${qsrc}" style="width:100%;max-width:460px">`:''}catch(e){if(byId('status')){byId('status').textContent='Need API key';byId('status').className='bad'}}}
-async function loadAnalytics(){try{const {analytics:a}=await api('/api/analytics');mContacts.textContent=a.contacts;mMessages.textContent=a.messages;mDue.textContent=a.dueFollowUps;mBookings.textContent=a.bookings||0}catch(e){}}
-async function loadBookings(){try{const {bookings}=await api('/api/bookings');bookingsTable.innerHTML=bookings.map(b=>`<div class="item"><b>${b.type}</b> <span class="pill">${b.status}</span><br><b>${b.name||'-'}</b> · ${b.phone}<br><small>${b.date||''} ${b.time||''} · ${b.createdAt}</small><pre>${JSON.stringify(b.details||{},null,2)}</pre><button class="small" onclick="updateBooking('${b.id}','confirmed')">Confirm</button> <button class="small danger" onclick="updateBooking('${b.id}','cancelled')">Cancel</button></div>`).join('')||'<p>No bookings yet. Test: send book hotel / appointment / demo from WhatsApp.</p>'}catch(e){if(window.bookingsTable)bookingsTable.innerHTML='<p>'+e.message+'</p>'}}
-async function updateBooking(id,status){await api('/api/bookings/'+id,{method:'PUT',body:JSON.stringify({status})});loadBookings()}
-async function exportBookings(){const r=await fetch('/api/bookings.csv',{headers:{'x-api-key':key}});const t=await r.text();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='bookings.csv';a.click()}
-async function loadContacts(){try{let q=$('leadSearch')?.value||'';const r=await api('/api/contacts'+(q?'?q='+encodeURIComponent(q):''));contacts=r.contacts;$('contacts').innerHTML=contacts.map(renderContact).join('')||'<p>No contacts yet.</p>';renderPipeline()}catch(e){if($('contacts'))$('contacts').innerHTML='<p>'+e.message+'</p>'}}
-function renderContact(c){return `<div class="item"><b>${c.name||c.phone||c.jid}</b> <span class="pill">${c.status||'new'}</span><br><small>${c.jid}</small><p>${c.notes||''}</p>${(c.tags||[]).map(t=>`<span class="pill">${t}</span>`).join('')}<br><small>Follow-up: ${c.nextFollowUpAt||'not set'} · Source: ${c.source||'-'} · Value: ${c.value||'-'}</small><br><button class="small" onclick="prefill('${c.phone}')">Edit</button> <button class="small" onclick="sendToLead('${c.phone}')">Message</button></div>`}
-function prefill(phone){const c=contacts.find(x=>x.phone==phone)||{};leadPhone.value=c.phone||'';leadName.value=c.name||'';leadTags.value=(c.tags||[]).join(',');leadSource.value=c.source||'';leadValue.value=c.value||'';leadFollow.value=c.nextFollowUpAt||'';leadStatus.value=c.status||'new';leadNotes.value=c.notes||''}function sendToLead(phone){sendTo.value=phone;window.scrollTo(0,0)}
-async function loadMessages(){try{const {messages}=await api('/api/messages');$('messages').innerHTML=messages.slice(0,40).map(m=>`<div class="item"><b>${m.fromMe?'You':m.phone}</b>: ${m.text}<br><small>${m.timestamp}</small></div>`).join('')||'<p>No messages yet.</p>'}catch(e){$('messages').innerHTML='<p>'+e.message+'</p>'}}
-async function loadFollowups(){try{const {followUps}=await api('/api/followups');$('followups').innerHTML=followUps.slice(0,30).map(c=>`<div class="item"><b>${c.name||c.phone}</b> — ${c.nextFollowUpAt}<p>${c.followUpNote||c.notes||''}</p></div>`).join('')||'<p>No follow-ups set.</p>'}catch(e){$('followups').innerHTML='<p>'+e.message+'</p>'}}
-function renderPipeline(){const statuses=['new','contacted','qualified','won','lost'];if(!$('pipelineBoard'))return;$('pipelineBoard').innerHTML=statuses.map(st=>`<div class="col"><h3>${st}</h3>${contacts.filter(c=>(c.status||'new')===st).map(c=>`<div class="lead"><b>${c.name||c.phone}</b><br><small>${c.lastMessage||''}</small></div>`).join('')}</div>`).join('')}
-async function sendMsg(){try{sendOut.textContent='Sending...';sendOut.textContent=JSON.stringify(await api('/api/send',{method:'POST',body:JSON.stringify({to:sendTo.value,message:sendText.value})}),null,2);loadAll()}catch(e){sendOut.textContent=e.message}}
-async function saveLead(){try{const body={phone:leadPhone.value,name:leadName.value,status:leadStatus.value,tags:leadTags.value.split(',').map(x=>x.trim()).filter(Boolean),source:leadSource.value,value:leadValue.value,nextFollowUpAt:leadFollow.value,notes:leadNotes.value};leadOut.textContent=JSON.stringify(await api('/api/contacts',{method:'POST',body:JSON.stringify(body)}),null,2);loadAll()}catch(e){leadOut.textContent=e.message}}
-async function exportCsv(){const r=await fetch('/api/contacts.csv',{headers:{'x-api-key':key}});const t=await r.text();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='contacts.csv';a.click()}
-async function loadFlows(){try{const {flows}=await api('/api/flows');flowsList.innerHTML=flows.map(f=>`<div class="item"><b>${f.name}</b><p>Triggers: ${f.intents.join(', ')}</p><small>Steps: ${f.steps.map(s=>s.key).join(' → ')}</small></div>`).join(''); const opt=await api('/api/options'); optionsOut.textContent='MENU: '+opt.menu.join(' | ')+'\nTimezone: '+opt.timezone+'\nToday Slots: '+opt.slots.join(', ');}catch(e){if(window.flowsList)flowsList.innerHTML='<p>'+e.message+'</p>'}}
-async function loadPresets(){try{const r=await api('/api/presets');presets=r.presets;presetSelect.innerHTML=presets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}catch(e){}}
-async function applyPreset(){try{presetOut.textContent=JSON.stringify(await api('/api/presets/apply',{method:'POST',body:JSON.stringify({preset:presetSelect.value,keepExisting:keepExistingPreset.checked})}),null,2);loadAll()}catch(e){presetOut.textContent=e.message}}
-async function loadTemplates(){try{const r=await api('/api/templates');templates=r.templates;templatesList.innerHTML=templates.map(t=>`<div class="item"><b>${t.name}</b><p>${t.text}</p><button class="small" onclick="editTemplate('${t.id}')">Edit</button> <button class="small danger" onclick="deleteTemplate('${t.id}')">Delete</button></div>`).join('');campTemplate.innerHTML='<option value="">No template</option>'+templates.map(t=>`<option value="${t.id}">${t.name}</option>`).join('')}catch(e){}}
-function editTemplate(id){const t=templates.find(x=>x.id===id);if(!t)return;editingTemplateId=id;tplName.value=t.name;tplText.value=t.text;window.scrollTo(0,document.body.scrollHeight)}
-async function deleteTemplate(id){await api('/api/templates/'+id,{method:'DELETE'});loadTemplates()}
-async function saveTemplate(){try{const payload={name:tplName.value,text:tplText.value};if(editingTemplateId){await api('/api/templates/'+editingTemplateId,{method:'PUT',body:JSON.stringify(payload)});editingTemplateId='';}else{await api('/api/templates',{method:'POST',body:JSON.stringify(payload)});}tplOut.textContent='Saved';tplName.value='';tplText.value='';loadTemplates()}catch(e){tplOut.textContent=e.message}}
-async function runCampaign(){try{const body={name:campName.value,templateId:campTemplate.value,message:campMsg.value,delayMs:campDelay.value};if(campFilter.value)body[campFilter.value]=campFilterValue.value;campOut.textContent='Running...';campOut.textContent=JSON.stringify(await api('/api/campaigns',{method:'POST',body:JSON.stringify(body)}),null,2);loadCampaigns()}catch(e){campOut.textContent=e.message}}
-async function loadCampaigns(){try{const {campaigns}=await api('/api/campaigns');campaignHistory.innerHTML=campaigns.map(c=>`<div class="item"><b>${c.name}</b> <span class="pill">sent ${c.sent}</span> <span class="pill">failed ${c.failed}</span><br><small>${c.createdAt}</small></div>`).join('')||'<p>No campaigns yet.</p>'}catch(e){}}
+        <div class="nav-group-label">Administration</div>
+        <button class="nav-btn" data-section="staff" data-module="staff" onclick="navigate('staff', this)">Staff</button>
+        <button class="nav-btn" data-section="analytics" data-module="analytics" onclick="navigate('analytics', this)">Analytics</button>
+        <button class="nav-btn" data-section="settings" onclick="navigate('settings', this)">Business Settings</button>
+      </nav>
 
+      <div class="sidebar-foot">
+        <div id="userSummaryName" style="font-weight:700;color:var(--gold-bright)">-</div>
+        <div id="userSummaryRole" class="muted">-</div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="small secondary" onclick="location.href='/docs.html'">API Docs</button>
+          <button class="small danger" onclick="logoutAuth()">Sign Out</button>
+        </div>
+      </div>
+    </aside>
 
-async function quickSetup(){
-  try{
-    qsOut.textContent='Applying...';
-    
-const body = {
-  businessName: qsBusinessName.value,
-  botName: qsBotName.value,
-  businessType: qsType.value,
-  businessAddress: qsBusinessAddress.value,
-  googleMapsLink: qsGoogleMapsLink.value,
-  introText: 'Hi, welcome to {{botName}}.'
-};
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">Menu</button>
+          <div>
+            <strong id="activeBizName" style="color:var(--gold-bright)">Workspace</strong>
+            <span id="activeBizType" class="pill" style="margin-left:8px">-</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div id="superAdminTenantPicker" class="hidden" style="display:flex;align-items:center;gap:8px">
+            <span class="muted">Active Tenant:</span>
+            <select id="tenantSwitchSelect" style="width:auto;margin:0;padding:6px 10px" onchange="switchTenant(this.value)"></select>
+          </div>
+          <span id="topWaBadge" class="pill">WA: Checking...</span>
+          <button class="small outline" onclick="refreshCurrentSection()">Refresh</button>
+        </div>
+      </header>
 
-    qsOut.textContent=JSON.stringify(await api('/api/quick-setup',{method:'POST',body:JSON.stringify(body)}),null,2);
-    await loadAll();
-  }catch(e){qsOut.textContent=e.message}
-}
+      <main class="content">
+        <!-- 0. SUPER ADMIN CONSOLE -->
+        <section id="sec-superadmin" class="section-view hidden">
+          <h1 class="page-title">Super Admin Console</h1>
+          <p class="page-sub">Platform-wide governance, tenant provisioning, module toggles, and WhatsApp fleet health.</p>
+          <div class="grid" id="saKpis" style="margin-bottom:16px"></div>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Create Business Account</h2>
+              <label>Business Name</label><input id="saNewBizName" placeholder="e.g. Royal Spice Kitchen" />
+              <label>Business Type</label>
+              <select id="saNewBizType">
+                <option value="doctor">Dental / Medical Clinic</option>
+                <option value="restaurant">Restaurant / Cafe</option>
+                <option value="salon">Salon / Spa</option>
+                <option value="tutor">Coaching / Tutor Centre</option>
+                <option value="realestate">Real Estate</option>
+                <option value="ecommerce">E-commerce</option>
+                <option value="freelancer">Service Business</option>
+              </select>
+              <label>Plan</label>
+              <select id="saNewBizPlan"><option value="starter">Starter</option><option value="pro" selected>Pro</option><option value="enterprise">Enterprise</option></select>
+              <label>Admin Email</label><input id="saNewAdminEmail" type="email" placeholder="owner@business.com" />
+              <label>Admin Password (min 8 chars)</label><input id="saNewAdminPass" type="password" placeholder="Strong password" />
+              <button onclick="saCreateBusiness()">Create Business + Admin</button>
+            </div>
+            <div class="card span7">
+              <h2>All Businesses & Modules</h2>
+              <div id="saBusinessesList" class="list"></div>
+            </div>
+          </div>
+        </section>
 
-async function saveBusinessProfile() {
-  const output = document.getElementById('businessProfileOut');
+        <!-- 1. OVERVIEW -->
+        <section id="sec-overview" class="section-view">
+          <h1 class="page-title">Overview</h1>
+          <p class="page-sub">Real-time WhatsApp operations, pending approvals, and customer flow performance.</p>
+          <div class="grid" style="margin-bottom:16px">
+            <div class="card span3"><div class="kpi-label">Total Contacts</div><div class="kpi-value" id="ovContacts">0</div><div class="kpi-foot">CRM records</div></div>
+            <div class="card span3"><div class="kpi-label">Messages</div><div class="kpi-value" id="ovMessages">0</div><div class="kpi-foot" id="ovInOut">0 in / 0 out</div></div>
+            <div class="card span3"><div class="kpi-label">Pending Approvals</div><div class="kpi-value" id="ovPending">0</div><div class="kpi-foot" id="ovPendingBreak">0 apt · 0 ord · 0 bkg</div></div>
+            <div class="card span3"><div class="kpi-label">Due Follow-ups</div><div class="kpi-value" id="ovDue">0</div><div class="kpi-foot">Requires staff attention</div></div>
+          </div>
+          <div class="grid">
+            <div class="card span7">
+              <h2>7-Day Message Traffic</h2>
+              <div id="overviewTrendChart" class="chart-box"></div>
+            </div>
+            <div class="card span5">
+              <h2>Quick Send & WhatsApp Status</h2>
+              <p class="muted" id="ovWaStatusText">Checking connection...</p>
+              <label>Recipient Phone</label><input id="qsTo" placeholder="919876543210" />
+              <label>Message</label><textarea id="qsMsg" placeholder="Write a quick WhatsApp message..."></textarea>
+              <button onclick="quickSendMsg()">Send WhatsApp Message</button>
+              <pre id="qsSendOut" class="out hidden"></pre>
+            </div>
+            <div class="card span6"><h2>Recent Messages</h2><div id="ovRecentMsgs" class="list"></div></div>
+            <div class="card span6"><h2>Pending Appointments & Orders</h2><div id="ovPendingList" class="list"></div></div>
+          </div>
+        </section>
 
-  try {
-    output.textContent = 'Saving...';
+        <!-- 2. WHATSAPP CONNECTIONS -->
+        <section id="sec-whatsapp" class="section-view hidden">
+          <h1 class="page-title">WhatsApp Connections</h1>
+          <p class="page-sub">Isolated Baileys session per business. Scan QR from WhatsApp → Linked Devices.</p>
+          <div class="grid">
+            <div class="card span6 card-gold">
+              <h2>Session Control</h2>
+              <div id="waConnDetails" class="list" style="margin-bottom:14px"></div>
+              <div class="btn-row">
+                <button onclick="waReconnect('reconnect')">Reconnect</button>
+                <button class="outline" onclick="waReconnect('fresh')">Generate New QR</button>
+                <button class="danger" onclick="confirmAction('Logout WhatsApp session? You will need to scan QR again.', () => waLogout())">Logout Session</button>
+              </div>
+              <div id="waQrBox" style="margin-top:16px"></div>
+            </div>
+            <div class="card span6">
+              <h2>Connection Health & Error Logs</h2>
+              <div id="waHealthLogs" class="list"></div>
+            </div>
+          </div>
+        </section>
 
-    const result = await api('/api/settings', {
-      method: 'PUT',
-      body: JSON.stringify({
-        businessAddress: document.getElementById('qsBusinessAddress').value.trim(),
-        googleMapsLink: document.getElementById('qsGoogleMapsLink').value.trim()
-      })
-    });
+        <!-- 3. SHARED INBOX -->
+        <section id="sec-inbox" class="section-view hidden">
+          <h1 class="page-title">Shared WhatsApp Inbox</h1>
+          <p class="page-sub">Take over conversations, pause/resume automated bot replies per customer, and record internal staff notes.</p>
+          <div class="inbox-grid">
+            <div class="inbox-threads" id="inboxThreads"></div>
+            <div class="inbox-chat">
+              <div class="inbox-chat-head">
+                <div>
+                  <strong id="inboxActiveTitle">Select a conversation</strong>
+                  <div id="inboxActiveMeta" class="muted"></div>
+                </div>
+                <div class="btn-row" id="inboxControlBtns"></div>
+              </div>
+              <div class="inbox-messages" id="inboxMessages">
+                <div class="empty-state">Select a customer thread on the left to inspect messages and reply.</div>
+              </div>
+              <div class="inbox-compose">
+                <div class="btn-row" style="align-items:stretch">
+                  <input id="inboxReplyInput" placeholder="Reply manually as staff (automatically pauses bot for this customer)..." style="margin:0;flex:1" />
+                  <button onclick="inboxSendReply()">Send Reply</button>
+                </div>
+                <div class="btn-row" style="align-items:stretch">
+                  <input id="inboxNoteInput" placeholder="Add internal staff-only note..." style="margin:0;flex:1" />
+                  <button class="secondary" onclick="inboxAddNote()">Save Note</button>
+                </div>
+                <div id="inboxNotesList" class="muted"></div>
+              </div>
+            </div>
+          </div>
+        </section>
 
-    output.textContent = result.ok
-      ? 'Business Profile saved successfully!'
-      : 'Unable to save Business Profile.';
-  } catch (error) {
-    output.textContent = error.message;
-  }
-}
+        <!-- 4. CONTACTS / CRM -->
+        <section id="sec-contacts" class="section-view hidden">
+          <h1 class="page-title">Contacts / CRM</h1>
+          <p class="page-sub">Manage business-isolated customer profiles, tags, follow-ups, and CSV exports.</p>
+          <div class="grid">
+            <div class="card span4">
+              <h2>Add / Update Contact</h2>
+              <label>Phone (with country code)</label><input id="cPhone" placeholder="919876543210" />
+              <label>Name</label><input id="cName" placeholder="Full Name" />
+              <label>Status</label>
+              <select id="cStatus"><option>new</option><option>contacted</option><option>qualified</option><option>won</option><option>lost</option></select>
+              <label>Tags (comma separated)</label><input id="cTags" placeholder="patient, vip" />
+              <label>Source</label><input id="cSource" placeholder="whatsapp" />
+              <label>Estimated Value</label><input id="cValue" placeholder="1500" />
+              <label>Next Follow-up</label><input id="cFollow" placeholder="2026-12-10 11:00" />
+              <label>Notes</label><textarea id="cNotes"></textarea>
+              <button onclick="saveContact()">Save Contact</button>
+            </div>
+            <div class="card span8">
+              <div class="item-head" style="margin-bottom:10px">
+                <h2>Customer Directory</h2>
+                <button class="small outline" onclick="downloadCsv('/api/contacts.csv', 'contacts.csv')">Export CSV</button>
+              </div>
+              <input id="contactSearch" placeholder="Search name, phone, tags..." oninput="loadContacts()" />
+              <div id="contactsList" class="list"></div>
+            </div>
+          </div>
+        </section>
 
-async function loadBotSettings(){try{
-  const r=await api('/api/settings');
-  qsBusinessAddress.value = r.settings.businessAddress || '';
-qsGoogleMapsLink.value = r.settings.googleMapsLink || '';
-  botName.value=r.settings.botName||'Assistant Bot';
-  botIntroEnabled.checked=r.settings.botIntroEnabled!==false;botTone.value=r.settings.tone||'professional';introText.value=r.settings.introText||'';slotsEnabled.checked=r.settings.slotsEnabled!==false;timezone.value=r.settings.timezone||'Asia/Kolkata';availableSlotsWeekday.value=(r.settings.availableSlotsWeekday||r.settings.availableSlots||[]).join('\n');availableSlotsWeekend.value=(r.settings.availableSlotsWeekend||[]).join('\n')}catch(e){}}
+        <!-- 5. LEADS PIPELINE -->
+        <section id="sec-leads" class="section-view hidden">
+          <h1 class="page-title">Leads Pipeline</h1>
+          <p class="page-sub">Visual pipeline board and due follow-up tasks.</p>
+          <div class="card" style="margin-bottom:16px">
+            <div class="kanban" id="leadsKanban"></div>
+          </div>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Add Staff Follow-up Task</h2>
+              <label>Task Title</label><input id="taskTitle" placeholder="Call patient for confirmation" />
+              <label>Phone</label><input id="taskPhone" placeholder="919876543210" />
+              <label>Due Date / Time</label><input id="taskDue" placeholder="2026-12-06 11:00" />
+              <button onclick="addTask()">Add Task</button>
+            </div>
+            <div class="card span7"><h2>Tasks & Reminders</h2><div id="tasksList" class="list"></div></div>
+          </div>
+        </section>
 
+        <!-- 6. APPOINTMENTS (DENTAL / CLINIC) -->
+        <section id="sec-appointments" class="section-view hidden">
+          <h1 class="page-title">Appointments</h1>
+          <p class="page-sub">Staff-verified appointment workflow. Confirmations are sent to patients ONLY after staff approval and slot lock check.</p>
+          <div class="card">
+            <div class="item-head" style="margin-bottom:12px">
+              <div class="btn-row">
+                <select id="aptFilterStatus" style="width:auto;margin:0" onchange="loadAppointments()">
+                  <option value="">All Statuses</option>
+                  <option value="pending">Pending Approval</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="reschedule_requested">Reschedule Requested</option>
+                  <option value="completed">Completed</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <input id="aptFilterDate" type="date" style="width:auto;margin:0" onchange="loadAppointments()" />
+              </div>
+              <button class="small outline" onclick="openNewAptModal()">+ New Appointment Request</button>
+            </div>
+            <div class="table-wrap" id="appointmentsTableWrap"></div>
+          </div>
+        </section>
 
-function applySlotPreset(){
-  const presets={
-    clinic:{tz:'Asia/Kolkata',wd:['10:00 AM','11:00 AM','12:00 PM','2:00 PM','4:00 PM','6:00 PM'],we:['10:00 AM','12:00 PM','2:00 PM']},
-    restaurant:{tz:'Asia/Kolkata',wd:['12:00 PM','1:00 PM','2:00 PM','7:00 PM','8:00 PM','9:00 PM'],we:['12:00 PM','1:00 PM','2:00 PM','7:00 PM','8:00 PM','9:00 PM','10:00 PM']},
-    salon:{tz:'Asia/Kolkata',wd:['10:00 AM','11:30 AM','1:00 PM','3:00 PM','5:00 PM','7:00 PM'],we:['10:00 AM','12:00 PM','2:00 PM','4:00 PM','6:00 PM']},
-    tutor:{tz:'Asia/Kolkata',wd:['4:00 PM','5:00 PM','6:00 PM','7:00 PM','8:00 PM'],we:['10:00 AM','11:00 AM','12:00 PM','5:00 PM','6:00 PM']}
-  };
-  const p=presets[slotPreset.value];
-  if(!p)return;
-  timezone.value=p.tz; availableSlotsWeekday.value=p.wd.join('\n'); availableSlotsWeekend.value=p.we.join('\n');
-}
+        <!-- 7. BOOKINGS -->
+        <section id="sec-bookings" class="section-view hidden">
+          <h1 class="page-title">Bookings & Table Reservations</h1>
+          <p class="page-sub">Pending reservations & service bookings awaiting staff approval.</p>
+          <div class="card">
+            <div class="item-head" style="margin-bottom:12px">
+              <h2>All Bookings</h2>
+              <button class="small outline" onclick="downloadCsv('/api/bookings.csv', 'bookings.csv')">Export Bookings CSV</button>
+            </div>
+            <div id="bookingsList" class="list"></div>
+          </div>
+        </section>
 
-async function saveSlots(){
-  try{
-    const weekday = (availableSlotsWeekday.value||'').split(/\n|,/).map(x=>x.trim()).filter(Boolean);
-    const weekend = (availableSlotsWeekend.value||'').split(/\n|,/).map(x=>x.trim()).filter(Boolean);
-    slotOut.textContent=JSON.stringify(await api('/api/settings',{
-      method:'PUT',
-      body:JSON.stringify({
-        slotsEnabled:slotsEnabled.checked,
-        timezone:timezone.value||'Asia/Kolkata',
-        availableSlotsWeekday:weekday,
-        availableSlotsWeekend:weekend,
-        availableSlots:weekday
-      })
-    }),null,2);
-  }catch(e){slotOut.textContent=e.message}
-}
+        <!-- 8. ORDERS -->
+        <section id="sec-orders" class="section-view hidden">
+          <h1 class="page-title">Orders</h1>
+          <p class="page-sub">Customer food & product orders. Staff approves and updates fulfillment stages.</p>
+          <div class="card">
+            <div id="ordersList" class="list"></div>
+          </div>
+        </section>
 
-async function saveBotSettings(){try{botOut.textContent=JSON.stringify(await api('/api/settings',{method:'PUT',body:JSON.stringify({botName:botName.value,botIntroEnabled:botIntroEnabled.checked,tone:botTone.value,introText:introText.value})}),null,2)}catch(e){botOut.textContent=e.message}}
+        <!-- 9. PRODUCTS / MENU + PDF UPLOAD -->
+        <section id="sec-products" class="section-view hidden">
+          <h1 class="page-title">Products / Restaurant Menu</h1>
+          <p class="page-sub">Manage items manually or upload a menu PDF for extraction, human review, and owner approval.</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Add / Update Menu Item</h2>
+              <label>Item Name</label><input id="prdName" placeholder="Paneer Butter Masala" />
+              <label>Category</label><input id="prdCat" placeholder="Main Course" />
+              <label>Price (INR)</label><input id="prdPrice" placeholder="280" />
+              <label>Veg / Non-Veg</label>
+              <select id="prdVeg"><option value="veg">Veg</option><option value="non-veg">Non-Veg</option><option value="unknown">Not Applicable</option></select>
+              <label>Description</label><input id="prdDesc" placeholder="Rich tomato-butter gravy" />
+              <label>Special Offer</label><input id="prdOffer" placeholder="e.g. 10% OFF" />
+              <label><input id="prdAvail" type="checkbox" checked /> Available for ordering</label>
+              <button onclick="saveProduct()">Save Item</button>
 
-async function loadSheetLinks(){try{const r=await api('/api/sheets-links');sheetLinksOut.textContent='STEP 1: Open a new Google Sheet.\nSTEP 2: Paste this in cell A1 for leads/contacts:\n\n'+r.contactsFormula+'\n\nOptional: paste this in another sheet for bookings/appointments:\n\n'+r.bookingsFormula+'\n\nOptional: paste this in another sheet for messages:\n\n'+r.messagesFormula+'\n\nDirect contacts CSV link:\n'+r.contactsCsv}catch(e){sheetLinksOut.textContent=e.message}}
-async function loadIntegrations(){try{const {integrations:i}=await api('/api/integrations');googleSheetsWebhook.value=i.googleSheetsWebhook||'';zapierWebhook.value=i.zapierWebhook||'';makeWebhook.value=i.makeWebhook||''}catch(e){}}
-async function saveIntegrations(){try{intOut.textContent=JSON.stringify(await api('/api/integrations',{method:'PUT',body:JSON.stringify({googleSheetsWebhook:googleSheetsWebhook.value,zapierWebhook:zapierWebhook.value,makeWebhook:makeWebhook.value})}),null,2)}catch(e){intOut.textContent=e.message}}
-async function saveTask(){try{await api('/api/tasks',{method:'POST',body:JSON.stringify({title:taskTitle.value,phone:taskPhone.value,dueAt:taskDue.value})});loadTasks()}catch(e){}}
-async function loadTasks(){try{const {tasks:t}=await api('/api/tasks');tasks.innerHTML=t.map(x=>`<div class="item"><b>${x.title}</b><br><small>${x.phone} · ${x.dueAt}</small></div>`).join('')||'<p>No tasks.</p>'}catch(e){}}
-async function saveProduct(){try{await api('/api/products',{method:'POST',body:JSON.stringify({name:productName.value,price:productPrice.value,category:productCategory.value})});productName.value='';productPrice.value='';productCategory.value='';loadProducts()}catch(e){}}
-async function deleteProduct(id){try{await api('/api/products/'+id,{method:'DELETE'});loadProducts()}catch(e){}}
-async function loadProducts(){try{const {products:p}=await api('/api/products');products.innerHTML=p.map(x=>`<div class="item"><b>${x.name}</b> ${x.price?`<span class="pill">₹${x.price}</span>`:''} ${x.category?`<span class="pill">${x.category}</span>`:''}<br><button class="small danger" onclick="deleteProduct('${x.id}')">Delete</button></div>`).join('')||'<p>No menu items yet.</p>'}catch(e){}}
-async function reconnect(mode='fresh'){await api('/api/reconnect',{method:'POST',body:JSON.stringify({mode})});setTimeout(loadStatus,1200);setTimeout(loadStatus,2800)}function loadAll(){const fns=[loadStatus,loadAnalytics,loadFlows,loadBookings,loadContacts,loadMessages,loadFollowups,loadPresets,loadTemplates,loadCampaigns,loadBotSettings,loadIntegrations,loadTasks,loadProducts];fns.forEach(fn=>safeRun(fn));}loadAll();setInterval(()=>safeRun(loadStatus),12000);
-</script>
+              <hr style="border-color:var(--line);margin:18px 0" />
+              <h2>Upload Menu / Price List PDF</h2>
+              <p class="muted">Extracted items are staged for your review and edits. Nothing is published until you click Approve.</p>
+              <input id="menuPdfFile" type="file" accept="application/pdf,.pdf" />
+              <button class="outline" onclick="uploadMenuPdf()">Extract Menu from PDF</button>
+            </div>
+
+            <div class="card span7">
+              <div id="pdfReviewPanel" class="hidden" style="margin-bottom:18px;padding:14px;border:1px solid var(--gold);border-radius:12px;background:#100f0b">
+                <h3>Review Extracted Menu Items Before Saving</h3>
+                <div id="pdfReviewRows" class="list" style="margin:10px 0"></div>
+                <div class="btn-row">
+                  <label style="margin:0"><input id="pdfReplaceExisting" type="checkbox" /> Replace existing menu</label>
+                  <button onclick="approvePdfExtraction()">Approve & Save Menu</button>
+                  <button class="secondary" onclick="document.getElementById('pdfReviewPanel').classList.add('hidden')">Close</button>
+                </div>
+              </div>
+              <h2>Current Menu / Products</h2>
+              <div id="productsList" class="list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. FAQ -->
+        <section id="sec-faq" class="section-view hidden">
+          <h1 class="page-title">FAQ Knowledge Base</h1>
+          <p class="page-sub">Rule-based instant answers across English, Hinglish, Hindi, and Benglish.</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Add / Edit FAQ</h2>
+              <label>Question</label><input id="faqQ" placeholder="What are your clinic hours?" />
+              <label>Answer</label><textarea id="faqA" placeholder="We are open Mon-Sat 10 AM to 7 PM."></textarea>
+              <label>Category</label><input id="faqCat" value="general" />
+              <label>Language</label>
+              <select id="faqLang"><option value="english">English</option><option value="hinglish">Hinglish</option><option value="hindi">Hindi</option><option value="benglish">Benglish</option></select>
+              <label><input id="faqActive" type="checkbox" checked /> Active</label>
+              <button onclick="saveFaq()">Save FAQ</button>
+            </div>
+            <div class="card span7"><h2>Configured FAQs</h2><div id="faqsList" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 11. RATE LISTS -->
+        <section id="sec-ratelists" class="section-view hidden">
+          <h1 class="page-title">Rate Lists</h1>
+          <p class="page-sub">Configured service charges & pricing shared automatically when customers ask for rates or fees.</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Add Rate List Item</h2>
+              <label>Service / Product Name</label><input id="rlName" placeholder="Dental Scaling & Polishing" />
+              <label>Price (INR)</label><input id="rlPrice" placeholder="800" />
+              <label>Category</label><input id="rlCat" placeholder="Preventive Care" />
+              <label>Description</label><textarea id="rlDesc" placeholder="Includes ultrasonic cleaning & checkup"></textarea>
+              <label><input id="rlAvail" type="checkbox" checked /> Available</label>
+              <button onclick="saveRateItem()">Save Rate Item</button>
+            </div>
+            <div class="card span7"><h2>Active Rate List</h2><div id="rateListItems" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 12. CAMPAIGNS -->
+        <section id="sec-campaigns" class="section-view hidden">
+          <h1 class="page-title">Campaigns</h1>
+          <p class="page-sub">Rate-limited segmented WhatsApp broadcasts with delivery reporting.</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Launch Campaign</h2>
+              <label>Campaign Name</label><input id="campName" placeholder="Festive Checkup Offer" />
+              <label>Audience Filter</label>
+              <select id="campFilter"><option value="">All contacts</option><option value="tag">By tag</option><option value="status">By status</option></select>
+              <label>Filter Value (if tag/status)</label><input id="campFilterVal" placeholder="e.g. qualified" />
+              <label>Template</label><select id="campTpl"></select>
+              <label>Custom Message (supports {{name}})</label><textarea id="campMsg"></textarea>
+              <label>Delay Between Messages (ms)</label><input id="campDelay" value="2500" />
+              <button onclick="confirmAction('Start sending WhatsApp campaign to selected contacts?', () => runCampaign())">Send Campaign</button>
+              <pre id="campOut" class="out hidden"></pre>
+            </div>
+            <div class="card span7"><h2>Campaign History</h2><div id="campaignsList" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 13. TEMPLATES -->
+        <section id="sec-templates" class="section-view hidden">
+          <h1 class="page-title">Templates</h1>
+          <p class="page-sub">Reusable message templates supporting {{name}}, {{phone}}, and {{business}}.</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Save Template</h2>
+              <label>Template Name</label><input id="tplName" placeholder="Appointment Follow-up" />
+              <label>Message Text</label><textarea id="tplText" placeholder="Hi {{name}}, checking in from {{business}}..."></textarea>
+              <button onclick="saveTemplate()">Save Template</button>
+            </div>
+            <div class="card span7"><h2>Saved Templates</h2><div id="templatesList" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 14. AUTOMATION RULES -->
+        <section id="sec-automations" class="section-view hidden">
+          <h1 class="page-title">Automation Rules</h1>
+          <p class="page-sub">Human-first rule engine: Welcome, Greeting, Keyword, and Fallback rules (no AI required).</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Business Type Preset</h2>
+              <select id="presetSelect"></select>
+              <label><input id="keepExistingPreset" type="checkbox" checked /> Keep existing custom rules</label>
+              <button onclick="applyPreset()">Apply Business Preset</button>
+              <hr style="border-color:var(--line);margin:16px 0" />
+              <h2>Add Keyword Rule</h2>
+              <label>Keyword</label><input id="autoKw" placeholder="e.g. timings" />
+              <label>Auto-Reply Message</label><textarea id="autoMsg" placeholder="We are open 10 AM to 7 PM."></textarea>
+              <button class="outline" onclick="addKeywordRule()">Add Keyword Rule</button>
+            </div>
+            <div class="card span7"><h2>Active Automation Rules</h2><div id="automationsList" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 15. STAFF -->
+        <section id="sec-staff" class="section-view hidden">
+          <h1 class="page-title">Staff & Access Control</h1>
+          <p class="page-sub">Create Business Admin, Staff, and Viewer accounts scoped strictly to this business.</p>
+          <div class="grid">
+            <div class="card span5">
+              <h2>Add Team Member</h2>
+              <label>Full Name</label><input id="stfName" placeholder="Dr. Priya Sharma" />
+              <label>Email</label><input id="stfEmail" type="email" placeholder="priya@clinic.com" />
+              <label>Password (min 8 chars)</label><input id="stfPass" type="password" />
+              <label>Role</label>
+              <select id="stfRole"><option value="staff">Staff (Inbox, Bookings, Contacts)</option><option value="viewer">Viewer (Read-Only)</option><option value="business_admin">Business Admin</option></select>
+              <button onclick="createStaff()">Add Staff Member</button>
+            </div>
+            <div class="card span7"><h2>Team Directory</h2><div id="staffList" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 16. ANALYTICS -->
+        <section id="sec-analytics" class="section-view hidden">
+          <h1 class="page-title">Analytics & Audit Logs</h1>
+          <p class="page-sub">Operational breakdowns and security audit trail for this tenant.</p>
+          <div class="grid">
+            <div class="card span6"><h2>Lead Funnel Breakdown</h2><div id="funnelChart" class="chart-box"></div></div>
+            <div class="card span6"><h2>Summary Metrics</h2><div id="analyticsSummary" class="list"></div></div>
+            <div class="card span12"><h2>Security & Staff Audit Trail</h2><div id="auditLogsList" class="table-wrap"></div></div>
+          </div>
+        </section>
+
+        <!-- 17. BUSINESS SETTINGS -->
+        <section id="sec-settings" class="section-view hidden">
+          <h1 class="page-title">Business Settings</h1>
+          <p class="page-sub">Configure business identity, address, slot schedule, optional AI escalation, and Google Sheets/Webhooks.</p>
+          <div class="grid">
+            <div class="card span6">
+              <h2>Business Profile & Bot Identity</h2>
+              <label>Business Name</label><input id="setBizName" />
+              <label>Bot Name</label><input id="setBotName" />
+              <label>Business Address</label><input id="setAddress" placeholder="Full clinic/restaurant address" />
+              <label>Google Maps Link</label><input id="setMaps" type="url" placeholder="https://maps.google.com/..." />
+              <label>Custom Intro Text</label><input id="setIntro" placeholder="Hi, welcome to {{botName}}." />
+              <label><input id="setIntroEnabled" type="checkbox" checked /> Enable Bot Intro</label>
+              <button onclick="saveGeneralSettings()">Save Profile & Bot Identity</button>
+            </div>
+
+            <div class="card span6">
+              <h2>Timezone & Slot Planner</h2>
+              <label>Slot Preset</label>
+              <div class="btn-row" style="margin-bottom:10px">
+                <select id="slotPresetSelect" style="flex:1;margin:0">
+                  <option value="clinic">Clinic Standard</option>
+                  <option value="restaurant">Restaurant Standard</option>
+                  <option value="salon">Salon Standard</option>
+                  <option value="tutor">Tutor Standard</option>
+                </select>
+                <button class="small outline" type="button" onclick="applySlotPresetUI()">Apply Preset</button>
+              </div>
+              <label><input id="setSlotsEnabled" type="checkbox" checked /> Enforce slot validation</label>
+              <label>Timezone</label><input id="setTimezone" value="Asia/Kolkata" />
+              <label>Weekday Slots (one per line)</label><textarea id="setSlotsWd"></textarea>
+              <label>Weekend Slots (one per line)</label><textarea id="setSlotsWe"></textarea>
+              <button onclick="saveSlotSettings()">Save Slots</button>
+            </div>
+
+            <div class="card span6">
+              <h2>Optional AI Escalation (Complex Queries Only)</h2>
+              <p class="muted">Default operation is 100% rule-based. Enable AI only if you want fallback assistance for complex queries.</p>
+              <label><input id="setAiEnabled" type="checkbox" /> Enable Optional AI Fallback</label>
+              <label>Provider</label>
+              <select id="setAiProvider"><option value="">None</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI / Compatible</option></select>
+              <label>Model</label><input id="setAiModel" placeholder="gemini-2.5-flash or gpt-4o-mini" />
+              <label>API Key (leave blank to keep existing)</label><input id="setAiKey" type="password" placeholder="Optional API key" />
+              <button onclick="saveAiSettings()">Save AI Settings</button>
+            </div>
+
+            <div class="card span6">
+              <h2>Integrations & Google Sheets Easy Sync</h2>
+              <label>Google Sheets Webhook</label><input id="intSheets" placeholder="https://script.google.com/..." />
+              <label>Zapier Webhook</label><input id="intZapier" placeholder="https://hooks.zapier.com/..." />
+              <label>Make Webhook</label><input id="intMake" placeholder="https://hook.make.com/..." />
+              <div class="btn-row">
+                <button onclick="saveIntegrations()">Save Webhooks</button>
+                <button class="outline" onclick="loadSheetLinks()">Generate Sheet Formulas</button>
+              </div>
+              <pre id="sheetLinksOut" class="out hidden"></pre>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-card" id="modalCard"></div>
+  </div>
+
+  <div id="toastBar" class="toast-bar"></div>
+  <script src="/app.js"></script>
 </body>
 </html>

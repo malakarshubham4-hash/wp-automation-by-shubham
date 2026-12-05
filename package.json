@@ -1,31 +1,42 @@
 {
-  "name": "wp-automation-by-ritik",
-  "version": "1.0.0",
-  "description": "Low-cost WhatsApp automation CRM for Hostinger Node.js hosting using QR login and Baileys.",
+  "name": "bot-maharaj",
+  "version": "2.0.0",
+  "description": "BOT MAHARAJ - Universal Multi-Business WhatsApp Automation SaaS powered by Node.js, Baileys, and PostgreSQL.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "check": "node --check src/server.js && node scripts/smoke-test.js && node scripts/api-smoke-test.js"
+    "migrate:json": "node scripts/migrate-from-json.js",
+    "test": "node test/run-all-tests.js",
+    "check": "node --check src/server.js && node --check public/app.js && node scripts/smoke-test.js && node scripts/api-smoke-test.js && node test/run-all-tests.js"
   },
   "keywords": [
+    "bot-maharaj",
     "whatsapp",
+    "saas",
     "crm",
     "automation",
     "baileys",
-    "hostinger",
+    "postgresql",
     "nodejs"
   ],
-  "author": "Ritik Jaiswal",
   "license": "MIT",
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@whiskeysockets/baileys": "^7.0.0-rc11",
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "pdf-parse": "^2.4.5",
+    "pg": "^8.23.1",
     "pino": "^9.6.0",
     "qrcode": "^1.5.4"
   },
