@@ -93,6 +93,7 @@
 
   <!-- MAIN SAAS SHELL -->
   <div id="appShell" class="app-shell hidden">
+    <div id="mobileDrawerBackdrop" class="mobile-backdrop hidden" onclick="toggleMobileSidebar(false)"></div>
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-head">
         <div class="brand-lockup">
@@ -104,6 +105,7 @@
             <div id="sidebarBrandTagline" class="brand-tagline">Aapka Business, Ab Smart!</div>
           </div>
         </div>
+        <button class="mobile-close-btn" type="button" aria-label="Close menu" onclick="toggleMobileSidebar(false)">✕</button>
       </div>
 
       <nav class="nav-scroll" id="sidebarNav">
@@ -176,7 +178,7 @@
       </div>
       <header class="topbar">
         <div class="topbar-left">
-          <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">Menu</button>
+          <button class="mobile-menu-btn" type="button" aria-label="Open menu" onclick="toggleMobileSidebar()">☰ Menu</button>
           <div id="topbarBrandBadge" class="topbar-brand-badge">
             <img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />
           </div>

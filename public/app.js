@@ -448,6 +448,15 @@ async function switchTenant(id) {
   await bootAuthenticatedApp();
 }
 
+function toggleMobileSidebar(forceOpen) {
+  const sidebar = document.getElementById('sidebar');
+  const backdrop = document.getElementById('mobileDrawerBackdrop');
+  if (!sidebar) return;
+  const open = typeof forceOpen === 'boolean' ? forceOpen : !sidebar.classList.contains('open');
+  sidebar.classList.toggle('open', open);
+  if (backdrop) backdrop.classList.toggle('hidden', !open);
+}
+
 function navigate(section, btnEl) {
   if (section === 'superadmin') section = 'sa-overview';
   state.currentSection = section;
@@ -459,7 +468,7 @@ function navigate(section, btnEl) {
   document.querySelectorAll('#sidebarNav .nav-btn').forEach(b => b.classList.remove('active'));
   const activeBtn = btnEl || document.querySelector(`#sidebarNav .nav-btn[data-section="${section}"]`);
   if (activeBtn) activeBtn.classList.add('active');
-  document.getElementById('sidebar').classList.remove('open');
+  toggleMobileSidebar(false);
 
   applyThemeTokens(state.theme, null, isPlatformSec(section));
   refreshCurrentSection();
@@ -2062,7 +2071,7 @@ async function loadOrders() {
             ${staffList.map(s => `<option value="${esc(s.id)}" ${o.assigned_staff_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
           </select>
         ` : ''}
-        <input id="ordNote_${esc(o.id)}" value="${esc(o.staff_notes || '')}" placeholder="Internal staff note..." style="margin:0;padding:5px 8px;flex:1;min-width:160px" />
+        <input id="ordNote_${esc(o.id)}" value="${esc(o.staff_notes || '')}" placeholder="Internal staff note..." style="margin:0;padding:5px 8px;flex:1;min-width:120px" />
         <button class="small secondary" onclick="saveOrderNote('${esc(o.id)}')">Save Note</button>
       </div>
     </div>
@@ -2151,7 +2160,7 @@ function renderPdfReview(ext) {
   state.currentExtractionItems = JSON.parse(JSON.stringify(ext.extracted_items || []));
   document.getElementById('pdfReviewPanel').classList.remove('hidden');
   document.getElementById('pdfReviewRows').innerHTML = state.currentExtractionItems.map((it, idx) => `
-    <div class="item" style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;align-items:center">
+    <div class="item pdf-review-row">
       <input value="${esc(it.name)}" onchange="state.currentExtractionItems[${idx}].name=this.value" style="margin:0" />
       <input value="${esc(it.price)}" onchange="state.currentExtractionItems[${idx}].price=this.value" style="margin:0" />
       <input value="${esc(it.category)}" onchange="state.currentExtractionItems[${idx}].category=this.value" style="margin:0" />

@@ -159,7 +159,13 @@ a:hover { text-decoration: underline; }
 .brand-tagline { font-size: 11px; color: var(--bm-sidebar-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* App Shell */
-.app-shell { display: flex; min-height: 100vh; background: var(--bm-bg); }
+.app-shell { display: flex; min-height: 100vh; min-height: 100dvh; background: var(--bm-bg); max-width: 100%; }
+.mobile-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(2px); z-index: 55; }
+.mobile-close-btn {
+  display: none; background: transparent; border: 1px solid var(--bm-border-accent);
+  color: var(--bm-sidebar-active-text); border-radius: 8px; padding: 4px 10px;
+  font-size: 16px; line-height: 1; flex-shrink: 0;
+}
 .sidebar {
   width: 268px;
   background: var(--bm-sidebar-bg);
@@ -170,7 +176,8 @@ a:hover { text-decoration: underline; }
   position: sticky;
   top: 0;
   height: 100vh;
-  z-index: 40;
+  height: 100dvh;
+  z-index: 60;
   flex-shrink: 0;
 }
 .sidebar-head { padding: 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -193,7 +200,8 @@ a:hover { text-decoration: underline; }
 .sidebar-foot { padding: 12px 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 12px; }
 .powered-pill { margin-top: 8px; font-size: 10px; color: var(--bm-sidebar-muted); opacity: 0.8; letter-spacing: 0.04em; }
 
-.main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bm-bg); }
+.main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; max-width: 100%; background: var(--bm-bg); }
+.section-view { min-width: 0; max-width: 100%; }
 .topbar {
   position: sticky; top: 0; z-index: 30;
   background: var(--bm-header-bg);
@@ -213,7 +221,7 @@ a:hover { text-decoration: underline; }
 }
 .mode-switch button.active { background: var(--bm-primary); color: var(--bm-btn-text); }
 
-.content { padding: 22px; max-width: 1460px; width: 100%; margin: 0 auto; }
+.content { padding: 22px; max-width: 1460px; width: 100%; min-width: 0; margin: 0 auto; }
 .page-title { font-size: 22px; font-weight: 800; margin: 0 0 4px; color: var(--bm-text); }
 .page-sub { color: var(--bm-text-muted); font-size: 13px; margin: 0 0 18px; }
 
@@ -322,7 +330,7 @@ button.small { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
 .item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .muted { color: var(--bm-text-muted); font-size: 12px; }
 
-.table-wrap { overflow-x: auto; border: 1px solid var(--bm-border); border-radius: 12px; background: var(--bm-surface); }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; border: 1px solid var(--bm-border); border-radius: 12px; background: var(--bm-surface); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 580px; }
 th { text-align: left; padding: 10px 12px; background: var(--bm-bg-elev); color: var(--bm-primary); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--bm-border); }
 td { padding: 10px 12px; border-bottom: 1px solid var(--bm-border); vertical-align: top; color: var(--bm-text); }
@@ -381,6 +389,9 @@ pre.out { background: var(--bm-bg-elev); border: 1px solid var(--bm-border); col
 .filter-bar input, .filter-bar select { width: auto; min-width: 150px; margin: 0; padding: 8px 10px; }
 .pagination-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--bm-text-muted); }
 .empty-logo { width: 52px; height: 52px; object-fit: contain; border-radius: 12px; background: #000; border: 1px solid rgba(212,175,55,0.4); padding: 3px; margin: 0 auto 10px; display: block; }
+.pdf-review-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
+#waQrBox img { max-width: 100%; height: auto; }
+#tenantSwitchSelect { max-width: 100%; min-width: 0; }
 
 /* Charts */
 .chart-box { width: 100%; min-height: 190px; }
@@ -391,10 +402,39 @@ pre.out { background: var(--bm-bg-elev); border: 1px solid var(--bm-border); col
   .inbox-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 820px) {
-  .sidebar { position: fixed; left: -280px; transition: left 0.2s ease; }
+  .sidebar { position: fixed; left: -300px; width: 278px; max-width: 85vw; transition: left 0.22s ease; box-shadow: 12px 0 36px rgba(0,0,0,0.45); }
   .sidebar.open { left: 0; }
-  .mobile-menu-btn { display: inline-flex; }
+  .mobile-menu-btn, .mobile-close-btn { display: inline-flex; }
   .kanban { grid-template-columns: 1fr; }
   .content { padding: 14px; }
   .topbar { padding: 10px 14px; }
+  #superAdminTenantPicker { width: 100%; justify-content: space-between; }
+  #tenantSwitchSelect { flex: 1; }
+  .filter-bar { flex-direction: column; align-items: stretch; }
+  .filter-bar input, .filter-bar select { width: 100%; min-width: 0; }
+  .inbox-threads { max-height: 260px; }
+  .inbox-chat { max-height: none; min-height: 430px; }
+  .bubble { max-width: 88%; }
+  .pdf-review-row { grid-template-columns: 1fr 1fr; }
+  .pdf-review-row > :first-child { grid-column: span 2; }
+  .pdf-review-row > :last-child { grid-column: span 2; justify-self: end; }
+  .tab-strip { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tab-btn { flex-shrink: 0; white-space: nowrap; }
+  input, select, textarea { font-size: 16px; }
+  button, .btn { min-height: 38px; }
+  button.small { min-height: 34px; padding: 6px 11px; }
+  th, td { padding: 8px 9px; font-size: 12px; }
+}
+@media (max-width: 480px) {
+  .auth-shell { padding: 12px; }
+  .auth-card { padding: 20px 16px; border-radius: 16px; }
+  .auth-logo-wrap { width: 96px; height: 96px; border-radius: 20px; }
+  .content { padding: 12px; }
+  .topbar { padding: 10px 12px; gap: 10px; }
+  .topbar-right { width: 100%; justify-content: space-between; gap: 8px; }
+  .mode-switch button { padding: 6px 9px; }
+  .card { padding: 14px; border-radius: 14px; }
+  .modal-backdrop { padding: 8px; }
+  .modal-card { padding: 15px; border-radius: 14px; max-height: 92dvh; }
+  .toast-bar { left: 10px; right: 10px; bottom: 10px; max-width: none; }
 }
