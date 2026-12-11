@@ -408,8 +408,20 @@ async function bootAuthenticatedApp() {
   });
 
   if (isSA) {
+    const hadSavedTenant = !!state.tenantId;
     await loadSuperAdminTenantPicker();
-    let targetSec = localStorage.getItem('bm_section') || (!state.tenantId ? 'sa-overview' : state.currentSection);
+    if (state.tenantId && state.tenantId !== state.business?.id) {
+      try {
+        const refreshed = await api('/api/auth/me');
+        state.business = refreshed.business;
+        state.modules = refreshed.modules || {};
+        state.theme = refreshed.theme || state.theme;
+        document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
+        document.getElementById('activeBizType').textContent = state.business?.businessType || 'saas';
+      } catch (_) {}
+    }
+    const savedSec = localStorage.getItem('bm_section');
+    let targetSec = savedSec || (!hadSavedTenant ? 'sa-overview' : state.currentSection);
     if (targetSec === 'superadmin') targetSec = 'sa-overview';
     if (state.adminAccessSession && isPlatformSec(targetSec)) targetSec = 'overview';
     navigate(targetSec);
@@ -2661,10 +2673,13 @@ async function downloadCsv(path, filename) {
   a.click();
 }
 
-// Boot & System color scheme listener
+// Boot, responsive resize drawer guard & System color scheme listener
+window.addEventListener('resize', () => {
+  if (window.innerWidth > 820) toggleMobileSidebar(false);
+});
 if (window.matchMedia) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (state.user) applyThemeTokens(state.theme, null, state.currentSection === 'superadmin');
+    if (state.user) applyThemeTokens(state.theme, null, isPlatformSec(state.currentSection));
   });
 }
 

@@ -386,7 +386,8 @@ pre.out { background: var(--bm-bg-elev); border: 1px solid var(--bm-border); col
 .tab-btn { background: var(--bm-bg-elev); color: var(--bm-text-muted); border: 1px solid var(--bm-border); padding: 6px 12px; font-size: 12px; border-radius: 9px; }
 .tab-btn.active { background: var(--bm-primary); color: var(--bm-btn-text); border-color: var(--bm-primary); }
 .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-.filter-bar input, .filter-bar select { width: auto; min-width: 150px; margin: 0; padding: 8px 10px; }
+.filter-bar input, .filter-bar select { width: auto; min-width: 170px; margin: 0; padding: 8px 10px; }
+.filter-bar input { flex: 1 1 230px; }
 .pagination-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--bm-text-muted); }
 .empty-logo { width: 52px; height: 52px; object-fit: contain; border-radius: 12px; background: #000; border: 1px solid rgba(212,175,55,0.4); padding: 3px; margin: 0 auto 10px; display: block; }
 .pdf-review-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
@@ -396,6 +397,9 @@ pre.out { background: var(--bm-bg-elev); border: 1px solid var(--bm-border); col
 /* Charts */
 .chart-box { width: 100%; min-height: 190px; }
 
+@media (min-width: 821px) {
+  .mobile-backdrop { display: none !important; }
+}
 @media (max-width: 1024px) {
   .span3, .span4, .span5, .span6, .span7, .span8 { grid-column: span 12; }
   .kanban { grid-template-columns: repeat(2, 1fr); }
