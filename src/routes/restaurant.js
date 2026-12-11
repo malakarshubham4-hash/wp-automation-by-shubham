@@ -85,6 +85,9 @@ router.post(
       if (!req.file || !req.file.buffer) {
         return res.status(400).json({ ok: false, error: 'PDF file (field name: menuPdf) is required' });
       }
+      if (req.file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+        return res.status(400).json({ ok: false, error: 'Invalid PDF header. Please upload an authentic PDF document.' });
+      }
       const extracted = await extractMenuFromPdfBuffer(req.file.buffer);
       const extractionId = makeId('pdf');
 

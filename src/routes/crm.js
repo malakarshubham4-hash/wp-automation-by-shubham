@@ -48,7 +48,7 @@ router.get('/contacts.csv', requireAuth, requireModule('crm'), async (req, res) 
   return res.send(csv);
 });
 
-router.post('/contacts', requireAuth, requireRole('staff'), async (req, res) => {
+router.post('/contacts', requireAuth, requireModule('crm'), requireRole('staff'), async (req, res) => {
   try {
     const jid = normalizeJid(req.body?.jid || req.body?.phone || req.body?.to);
     const contact = await repo.upsertContact(req.tenantId, jid, req.body || {});
@@ -58,13 +58,13 @@ router.post('/contacts', requireAuth, requireRole('staff'), async (req, res) => 
   }
 });
 
-router.delete('/contacts/:jid', requireAuth, requireRole('staff'), async (req, res) => {
+router.delete('/contacts/:jid', requireAuth, requireModule('crm'), requireRole('staff'), async (req, res) => {
   const jid = normalizeJid(decodeURIComponent(req.params.jid));
   await db.query('DELETE FROM contacts WHERE business_id = $1 AND jid = $2', [req.tenantId, jid]);
   return res.json({ ok: true });
 });
 
-router.get('/followups', requireAuth, async (req, res) => {
+router.get('/followups', requireAuth, requireModule('leads'), async (req, res) => {
   const r = await db.query(
     `SELECT * FROM contacts WHERE business_id = $1 AND next_follow_up_at <> '' ORDER BY next_follow_up_at ASC`,
     [req.tenantId]
@@ -73,7 +73,7 @@ router.get('/followups', requireAuth, async (req, res) => {
   return res.json({ ok: true, followUps });
 });
 
-router.post('/followups', requireAuth, requireRole('staff'), async (req, res) => {
+router.post('/followups', requireAuth, requireModule('leads'), requireRole('staff'), async (req, res) => {
   try {
     const jid = normalizeJid(req.body?.jid || req.body?.phone || req.body?.to);
     const contact = await repo.upsertContact(req.tenantId, jid, {
@@ -137,7 +137,7 @@ router.post('/templates', requireAuth, requireModule('templates'), requireRole('
   return res.json({ ok: true, template: ins.rows[0] });
 });
 
-router.put('/templates/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.put('/templates/:id', requireAuth, requireModule('templates'), requireRole('business_admin'), async (req, res) => {
   await db.query(
     `UPDATE templates SET name = COALESCE($3, name), text = COALESCE($4, text), updated_at = NOW()
      WHERE id = $1 AND business_id = $2`,
@@ -147,7 +147,7 @@ router.put('/templates/:id', requireAuth, requireRole('business_admin'), async (
   return res.json({ ok: true, templates: all.rows });
 });
 
-router.delete('/templates/:id', requireAuth, requireRole('business_admin'), async (req, res) => {
+router.delete('/templates/:id', requireAuth, requireModule('templates'), requireRole('business_admin'), async (req, res) => {
   await db.query('DELETE FROM templates WHERE id = $1 AND business_id = $2', [req.params.id, req.tenantId]);
   return res.json({ ok: true });
 });

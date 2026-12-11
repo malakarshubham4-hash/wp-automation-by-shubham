@@ -15,6 +15,8 @@ process.env.MAX_FAILED_LOGIN_ATTEMPTS = '4';
 const db = require('../src/db/client');
 const { startServer } = require('../src/server');
 const { generateTotpCode } = require('../src/utils/totp');
+const { runBackup } = require('../scripts/backup');
+const { runRestore } = require('../scripts/restore');
 
 async function reqJson(base, url, opts = {}) {
   const res = await fetch(base + url, opts);
@@ -464,9 +466,53 @@ async function run() {
   assert(ovRes.body.overview.totalBusinessOwners >= 3);
   console.log('PASS: 19. Controlled Admin Access + TOTP MFA + Login Lockout + Real DB Overview');
 
+  // 20. Module mutation enforcement (crm / leads / bookings.csv) + PDF magic bytes + Backup/Restore
+  await reqJson(base, `/api/superadmin/businesses/${restoId}/modules`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+    body: JSON.stringify({ modules: { crm: false, leads: false, bookings: false } })
+  });
+  assert.strictEqual((await reqJson(base, '/api/contacts', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restoToken },
+    body: JSON.stringify({ phone: '919988776655', name: 'Blocked CRM' })
+  })).status, 403);
+  assert.strictEqual((await reqJson(base, '/api/followups', {
+    headers: { authorization: 'Bearer ' + restoToken }
+  })).status, 403);
+  assert.strictEqual((await fetch(base + '/api/bookings.csv', {
+    headers: { authorization: 'Bearer ' + restoToken }
+  })).status, 403);
+  await reqJson(base, `/api/superadmin/businesses/${restoId}/modules`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+    body: JSON.stringify({ modules: { crm: true, leads: true, bookings: true } })
+  });
+
+  // PDF magic byte rejection (%PDF- check)
+  const fakeFd = new FormData();
+  fakeFd.append('menuPdf', new Blob(['<html>fake pdf</html>'], { type: 'application/pdf' }), 'menu.pdf');
+  const fakePdfRes = await fetch(base + '/api/menu/pdf-upload', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + restoToken },
+    body: fakeFd
+  });
+  assert.strictEqual(fakePdfRes.status, 400);
+
+  // Backup + Restore verification
+  fs.mkdirSync(path.join(TEST_ROOT, 'auth', restoId), { recursive: true });
+  fs.writeFileSync(path.join(TEST_ROOT, 'auth', restoId, 'creds.json'), '{"ok":true}');
+  const bak = await runBackup({ dataDir: TEST_ROOT });
+  assert(fs.existsSync(path.join(bak.snapshotDir, 'manifest.json')));
+  fs.unlinkSync(path.join(TEST_ROOT, 'auth', restoId, 'creds.json'));
+  const rst = await runRestore({ snapshotDir: bak.snapshotDir, dataDir: TEST_ROOT });
+  assert.strictEqual(rst.ok, true);
+  assert(fs.existsSync(path.join(TEST_ROOT, 'auth', restoId, 'creds.json')));
+  console.log('PASS: 20. Module mutation RBAC, PDF %PDF- validation & Backup/Restore round-trip');
+
   await new Promise(r => server.close(r));
   await db.closeDb();
-  console.log('\nSuper Admin Security & SaaS Suite: 20 checks passed, 0 failed.');
+  console.log('\nSuper Admin Security & SaaS Suite: 21 checks passed, 0 failed.');
 }
 
 run().catch(async err => {

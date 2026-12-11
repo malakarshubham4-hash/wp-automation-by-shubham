@@ -27,6 +27,7 @@ const startedAt = nowISO();
 function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 
   app.use(buildHelmetMiddleware());
   app.use(buildCorsMiddleware());
@@ -96,6 +97,14 @@ async function runAppointmentReminderPass() {
 }
 
 async function startServer(options = {}) {
+  if (env.NODE_ENV === 'production') {
+    if (!process.env.JWT_SECRET) {
+      console.warn('[SECURITY_WARNING] JWT_SECRET is not explicitly configured in production .env');
+    }
+    if (env.SUPER_ADMIN_PASSWORD === 'Maharaj@Admin2026!') {
+      console.warn('[SECURITY_WARNING] Default SUPER_ADMIN_PASSWORD is active; change it immediately in production');
+    }
+  }
   fs.mkdirSync(env.DATA_DIR, { recursive: true });
   fs.mkdirSync(env.AUTH_DIR, { recursive: true });
   fs.mkdirSync(env.UPLOAD_DIR, { recursive: true });

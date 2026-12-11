@@ -247,7 +247,7 @@ router.put('/bookings/:id', requireAuth, requireModule('bookings'), requireRole(
   return res.json({ ok: true, booking: updatedBooking, waNotified });
 });
 
-router.get('/bookings.csv', requireAuth, async (req, res) => {
+router.get('/bookings.csv', requireAuth, requireModule('bookings'), async (req, res) => {
   const r = await db.query('SELECT * FROM bookings WHERE business_id = $1 ORDER BY created_at DESC', [req.tenantId]);
   const headers = ['created_at', 'booking_type', 'status', 'phone', 'name', 'booking_date', 'booking_time', 'guests', 'details'];
   const csv = [

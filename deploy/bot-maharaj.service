@@ -1,0 +1,17 @@
+[Unit]
+Description=BOT MAHARAJ Universal WhatsApp Automation SaaS
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/bot-maharaj
+EnvironmentFile=/opt/bot-maharaj/.env
+ExecStart=/usr/bin/node /opt/bot-maharaj/src/server.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

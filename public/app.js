@@ -217,6 +217,7 @@ function confirmAction(message, onYes) {
 }
 
 function closeModal() {
+  state.activeProfile = null;
   document.getElementById('modalBackdrop').classList.add('hidden');
 }
 
@@ -325,6 +326,8 @@ async function handleApiKeyLogin(e) {
 
 async function logoutAuth() {
   try { await fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() }); } catch (_) {}
+  const splash = document.getElementById('appLoadingScreen');
+  if (splash) splash.classList.add('hidden');
   localStorage.removeItem('bm_token');
   localStorage.removeItem('bm_api_key');
   localStorage.removeItem('bm_tenant_id');
@@ -336,6 +339,9 @@ async function logoutAuth() {
   state.adminAccessSessionId = '';
   state.adminAccessSession = null;
   state.user = null;
+  state.business = null;
+  state.theme = null;
+  document.body.classList.remove('role-viewer');
   document.getElementById('adminAccessBanner').classList.add('hidden');
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authShell').classList.remove('hidden');
@@ -368,7 +374,12 @@ async function bootAuthenticatedApp() {
     if (state.tenantId) {
       state.tenantId = '';
       localStorage.removeItem('bm_tenant_id');
-      me = await api('/api/auth/me');
+      try {
+        me = await api('/api/auth/me');
+      } catch (err2) {
+        if (splash) splash.classList.add('hidden');
+        throw err2;
+      }
     } else {
       if (splash) splash.classList.add('hidden');
       throw err;
@@ -391,8 +402,11 @@ async function bootAuthenticatedApp() {
   document.getElementById('authShell').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
 
+  document.body.classList.toggle('role-viewer', state.user.role === 'viewer');
   document.getElementById('userSummaryName').textContent = state.user.name || state.user.email;
-  document.getElementById('userSummaryRole').textContent = String(state.user.role || '').toUpperCase();
+  document.getElementById('userSummaryRole').textContent = state.user.role === 'viewer'
+    ? 'VIEWER (READ-ONLY)'
+    : String(state.user.role || '').toUpperCase();
   document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
   document.getElementById('activeBizType').textContent = state.business?.businessType || 'saas';
 
@@ -434,6 +448,42 @@ async function bootAuthenticatedApp() {
     navigate(safeSec);
   }
   loadWaBadge();
+  if (state.user.mustResetPassword && !sessionStorage.getItem('bm_pw_prompt_seen_' + state.user.id)) {
+    sessionStorage.setItem('bm_pw_prompt_seen_' + state.user.id, '1');
+    openForcePasswordUpdateModal();
+  }
+}
+
+function openForcePasswordUpdateModal() {
+  const bd = document.getElementById('modalBackdrop');
+  const card = document.getElementById('modalCard');
+  card.className = 'modal-card';
+  card.innerHTML = `
+    <h2>Update Temporary Password</h2>
+    <p class="muted">Your password was recently reset by an administrator. For your account security, please set a new personal password now.</p>
+    <label>Current Temporary Password</label><input id="mForceCurPw" type="password" />
+    <label>New Password (min 8 chars)</label><input id="mForceNewPw" type="password" minlength="8" />
+    <div class="btn-row" style="justify-content:flex-end;margin-top:12px">
+      <button class="secondary" onclick="closeModal()">Later</button>
+      <button onclick="submitForcePasswordUpdate()">Update Password</button>
+    </div>
+  `;
+  bd.classList.remove('hidden');
+}
+
+async function submitForcePasswordUpdate() {
+  try {
+    await api('/api/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({
+        currentPassword: document.getElementById('mForceCurPw').value,
+        newPassword: document.getElementById('mForceNewPw').value
+      })
+    });
+    if (state.user) state.user.mustResetPassword = false;
+    closeModal();
+    toast('Personal password updated cleanly');
+  } catch (err) { toast(err.message, true); }
 }
 
 async function loadSuperAdminTenantPicker() {
@@ -454,9 +504,20 @@ async function loadSuperAdminTenantPicker() {
 }
 
 async function switchTenant(id) {
+  if (state.adminAccessSessionId && state.adminAccessSession?.businessId !== id) {
+    await api('/api/superadmin/access/end', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId: state.adminAccessSessionId })
+    }).catch(() => {});
+    state.adminAccessSessionId = '';
+    state.adminAccessSession = null;
+    localStorage.removeItem('bm_admin_access_id');
+    updateAdminAccessBanner();
+  }
   state.tenantId = id;
   localStorage.setItem('bm_tenant_id', id);
   state.currentSection = 'overview';
+  localStorage.setItem('bm_section', 'overview');
   await bootAuthenticatedApp();
 }
 
@@ -2673,7 +2734,17 @@ async function downloadCsv(path, filename) {
   a.click();
 }
 
-// Boot, responsive resize drawer guard & System color scheme listener
+// Boot, modal backdrop/Escape dismiss, responsive resize drawer guard & System color scheme listener
+document.getElementById('modalBackdrop')?.addEventListener('click', (e) => {
+  if (e.target && e.target.id === 'modalBackdrop') closeModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const bd = document.getElementById('modalBackdrop');
+    if (bd && !bd.classList.contains('hidden')) closeModal();
+    toggleMobileSidebar(false);
+  }
+});
 window.addEventListener('resize', () => {
   if (window.innerWidth > 820) toggleMobileSidebar(false);
 });
