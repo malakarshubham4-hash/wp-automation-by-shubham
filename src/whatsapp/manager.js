@@ -7,7 +7,8 @@ const {
   default: makeWASocket,
   DisconnectReason,
   useMultiFileAuthState,
-  fetchLatestBaileysVersion
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore
 } = require('@whiskeysockets/baileys');
 const env = require('../config/env');
 const db = require('../db/client');
@@ -73,8 +74,10 @@ class WhatsAppManager {
           const msg = line.msg || line.err?.message || '';
           if (!msg || /Closing open session/i.test(msg)) return;
           const lvl = (line.level >= 50) ? 'error' : 'warn';
-          mgr.appendHealthLog(stateObj, lvl, `Baileys: ${String(msg).slice(0, 180)}`);
-          console.warn(`[WA:${businessId}:${lvl}]`, msg);
+          const detail = line.error?.message || line.error || line.err?.message || line.err || '';
+          const fullMsg = detail ? `${msg} (${typeof detail === 'string' ? detail : JSON.stringify(detail)})` : msg;
+          mgr.appendHealthLog(stateObj, lvl, `Baileys: ${String(fullMsg).slice(0, 220)}`);
+          console.warn(`[WA:${businessId}:${lvl}]`, fullMsg);
         } catch (_) {}
       }
     };
@@ -179,10 +182,22 @@ class WhatsAppManager {
 
         const { state, saveCreds } = await useMultiFileAuthState(authDir);
         const verRes = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+        const baileysLogger = this.makeBaileysLogger(businessId, s);
+        const retryMap = new Map();
+        const msgRetryCounterCache = {
+          get: k => retryMap.get(k),
+          set: (k, v) => { retryMap.set(k, v); if (retryMap.size > 2000) retryMap.delete(retryMap.keys().next().value); },
+          del: k => retryMap.delete(k),
+          flushAll: () => retryMap.clear()
+        };
 
         const sock = makeWASocket({
           ...(verRes?.version ? { version: verRes.version } : {}),
-          auth: state,
+          auth: {
+            creds: state.creds,
+            keys: makeCacheableSignalKeyStore(state.keys, baileysLogger)
+          },
+          msgRetryCounterCache,
           printQRInTerminal: false,
           syncFullHistory: false,
           markOnlineOnConnect: true,
@@ -190,7 +205,7 @@ class WhatsAppManager {
           defaultQueryTimeoutMs: 60000,
           keepAliveIntervalMs: 25000,
           browser: [env.APP_NAME, 'Chrome', '2.0.0'],
-          logger: this.makeBaileysLogger(businessId, s),
+          logger: baileysLogger,
           getMessage: async key => {
             try {
               if (!key?.id) return undefined;
