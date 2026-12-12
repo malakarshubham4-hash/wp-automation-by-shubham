@@ -110,47 +110,83 @@
 
       <nav class="nav-scroll" id="sidebarNav">
         <div id="superAdminNavGroup" class="hidden">
-          <div class="nav-group-label">Super Admin Control</div>
-          <button class="nav-btn" data-section="sa-overview" onclick="navigate('sa-overview', this)">Overview</button>
-          <button class="nav-btn" data-section="sa-businesses" onclick="navigate('sa-businesses', this)">Businesses</button>
-          <button class="nav-btn" data-section="sa-owners" onclick="navigate('sa-owners', this)">Business Owners</button>
-          <button class="nav-btn" data-section="sa-staff" onclick="navigate('sa-staff', this)">Staff Management</button>
-          <button class="nav-btn" data-section="sa-whatsapp" onclick="navigate('sa-whatsapp', this)">WhatsApp Connections</button>
-          <button class="nav-btn" data-section="sa-subscriptions" onclick="navigate('sa-subscriptions', this)">Subscriptions</button>
-          <button class="nav-btn" data-section="sa-modules" onclick="navigate('sa-modules', this)">Module Management</button>
-          <button class="nav-btn" data-section="sa-themes" onclick="navigate('sa-themes', this)">Theme Management</button>
-          <button class="nav-btn" data-section="sa-analytics" onclick="navigate('sa-analytics', this)">Analytics</button>
-          <button class="nav-btn" data-section="sa-audit" onclick="navigate('sa-audit', this)">Audit Logs</button>
-          <button class="nav-btn" data-section="sa-settings" onclick="navigate('sa-settings', this)">System Settings</button>
+          <div class="nav-group" data-group="superadmin">
+            <button type="button" class="nav-group-toggle" aria-expanded="true" onclick="toggleNavGroup('superadmin', this)">
+              <span>Super Admin Control</span><span class="nav-chevron">▾</span>
+            </button>
+            <div class="nav-group-items">
+              <button class="nav-btn" data-section="sa-overview" onclick="navigate('sa-overview', this)">Overview</button>
+              <button class="nav-btn" data-section="sa-businesses" onclick="navigate('sa-businesses', this)">Businesses</button>
+              <button class="nav-btn" data-section="sa-owners" onclick="navigate('sa-owners', this)">Business Owners</button>
+              <button class="nav-btn" data-section="sa-staff" onclick="navigate('sa-staff', this)">Staff Management</button>
+              <button class="nav-btn" data-section="sa-whatsapp" onclick="navigate('sa-whatsapp', this)">WhatsApp Connections</button>
+              <button class="nav-btn" data-section="sa-subscriptions" onclick="navigate('sa-subscriptions', this)">Subscriptions</button>
+              <button class="nav-btn" data-section="sa-modules" onclick="navigate('sa-modules', this)">Module Management</button>
+              <button class="nav-btn" data-section="sa-themes" onclick="navigate('sa-themes', this)">Theme Management</button>
+              <button class="nav-btn" data-section="sa-analytics" onclick="navigate('sa-analytics', this)">Analytics</button>
+              <button class="nav-btn" data-section="sa-audit" onclick="navigate('sa-audit', this)">Audit Logs</button>
+              <button class="nav-btn" data-section="sa-settings" onclick="navigate('sa-settings', this)">System Settings</button>
+            </div>
+          </div>
         </div>
 
         <div id="businessNavWrapper">
-          <div class="nav-group-label">Command Center</div>
-          <button class="nav-btn active" data-section="overview" onclick="navigate('overview', this)">Overview</button>
-          <button class="nav-btn" data-section="whatsapp" onclick="navigate('whatsapp', this)">WhatsApp Connections</button>
-          <button class="nav-btn" data-section="inbox" data-module="inbox" onclick="navigate('inbox', this)">Shared Inbox</button>
+          <div class="nav-group" data-group="command-center">
+            <button type="button" class="nav-group-toggle" aria-expanded="true" onclick="toggleNavGroup('command-center', this)">
+              <span>Command Center</span><span class="nav-chevron">▾</span>
+            </button>
+            <div class="nav-group-items">
+              <button class="nav-btn active" data-section="overview" onclick="navigate('overview', this)">Overview</button>
+              <button class="nav-btn" data-section="whatsapp" onclick="navigate('whatsapp', this)">WhatsApp Connections</button>
+              <button class="nav-btn" data-section="inbox" data-module="inbox" onclick="navigate('inbox', this)">Shared Inbox</button>
+            </div>
+          </div>
 
-          <div class="nav-group-label">Customers & CRM</div>
-          <button class="nav-btn" data-section="contacts" data-module="crm" onclick="navigate('contacts', this)">Contacts / CRM</button>
-          <button class="nav-btn" data-section="leads" data-module="leads" onclick="navigate('leads', this)">Leads</button>
+          <div class="nav-group" data-group="customers-crm">
+            <button type="button" class="nav-group-toggle" aria-expanded="true" onclick="toggleNavGroup('customers-crm', this)">
+              <span>Customers &amp; CRM</span><span class="nav-chevron">▾</span>
+            </button>
+            <div class="nav-group-items">
+              <button class="nav-btn" data-section="contacts" data-module="crm" onclick="navigate('contacts', this)">Contacts / CRM</button>
+              <button class="nav-btn" data-section="leads" data-module="leads" onclick="navigate('leads', this)">Leads</button>
+            </div>
+          </div>
 
-          <div class="nav-group-label">Operations</div>
-          <button class="nav-btn" data-section="appointments" data-module="appointments" onclick="navigate('appointments', this)">Appointments</button>
-          <button class="nav-btn" data-section="bookings" data-module="bookings" onclick="navigate('bookings', this)">Bookings</button>
-          <button class="nav-btn" data-section="orders" data-module="orders" onclick="navigate('orders', this)">Orders</button>
-          <button class="nav-btn" data-section="products" data-module="products" onclick="navigate('products', this)">Products / Menu</button>
+          <div class="nav-group" data-group="operations">
+            <button type="button" class="nav-group-toggle" aria-expanded="true" onclick="toggleNavGroup('operations', this)">
+              <span>Operations</span><span class="nav-chevron">▾</span>
+            </button>
+            <div class="nav-group-items">
+              <button class="nav-btn" data-section="appointments" data-module="appointments" onclick="navigate('appointments', this)">Appointments</button>
+              <button class="nav-btn" data-section="bookings" data-module="bookings" onclick="navigate('bookings', this)">Bookings</button>
+              <button class="nav-btn" data-section="orders" data-module="orders" onclick="navigate('orders', this)">Orders</button>
+              <button class="nav-btn" data-section="products" data-module="products" onclick="navigate('products', this)">Products / Menu</button>
+            </div>
+          </div>
 
-          <div class="nav-group-label">Knowledge & Automation</div>
-          <button class="nav-btn" data-section="faq" data-module="faq" onclick="navigate('faq', this)">FAQ</button>
-          <button class="nav-btn" data-section="ratelists" data-module="rate_lists" onclick="navigate('ratelists', this)">Rate Lists</button>
-          <button class="nav-btn" data-section="campaigns" data-module="campaigns" onclick="navigate('campaigns', this)">Campaigns</button>
-          <button class="nav-btn" data-section="templates" data-module="templates" onclick="navigate('templates', this)">Templates</button>
-          <button class="nav-btn" data-section="automations" data-module="automations" onclick="navigate('automations', this)">Automation Rules</button>
+          <div class="nav-group" data-group="knowledge-automation">
+            <button type="button" class="nav-group-toggle" aria-expanded="true" onclick="toggleNavGroup('knowledge-automation', this)">
+              <span>Knowledge &amp; Automation</span><span class="nav-chevron">▾</span>
+            </button>
+            <div class="nav-group-items">
+              <button class="nav-btn" data-section="faq" data-module="faq" onclick="navigate('faq', this)">FAQ</button>
+              <button class="nav-btn" data-section="ratelists" data-module="rate_lists" onclick="navigate('ratelists', this)">Rate Lists</button>
+              <button class="nav-btn" data-section="campaigns" data-module="campaigns" onclick="navigate('campaigns', this)">Campaigns</button>
+              <button class="nav-btn" data-section="templates" data-module="templates" onclick="navigate('templates', this)">Templates</button>
+              <button class="nav-btn" data-section="automations" data-module="automations" onclick="navigate('automations', this)">Automation Rules</button>
+            </div>
+          </div>
 
-          <div class="nav-group-label">Administration</div>
-          <button class="nav-btn" data-section="staff" data-module="staff" onclick="navigate('staff', this)">Staff</button>
-          <button class="nav-btn" data-section="analytics" data-module="analytics" onclick="navigate('analytics', this)">Analytics</button>
-          <button class="nav-btn" data-section="settings" onclick="navigate('settings', this)">Business Settings</button>
+          <div class="nav-group" data-group="administration">
+            <button type="button" class="nav-group-toggle" aria-expanded="true" onclick="toggleNavGroup('administration', this)">
+              <span>Administration</span><span class="nav-chevron">▾</span>
+            </button>
+            <div class="nav-group-items">
+              <button class="nav-btn" data-section="staff" data-module="staff" onclick="navigate('staff', this)">Staff</button>
+              <button class="nav-btn" data-section="analytics" data-module="analytics" onclick="navigate('analytics', this)">Analytics</button>
+              <button class="nav-btn" data-section="settings" onclick="navigate('settings', this)">Business Settings</button>
+            </div>
+          </div>
         </div>
       </nav>
 

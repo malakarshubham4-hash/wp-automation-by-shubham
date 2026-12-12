@@ -421,6 +421,13 @@ async function bootAuthenticatedApp() {
     btn.classList.toggle('hidden', !visible);
   });
 
+  // Hide empty nav groups if all their modules are disabled and restore saved collapse state
+  document.querySelectorAll('#sidebarNav .nav-group').forEach(grp => {
+    const anyVisibleBtn = Array.from(grp.querySelectorAll('.nav-btn')).some(b => !b.classList.contains('hidden'));
+    grp.classList.toggle('hidden', !anyVisibleBtn);
+  });
+  applyNavGroupStates();
+
   if (isSA) {
     const hadSavedTenant = !!state.tenantId;
     await loadSuperAdminTenantPicker();
@@ -530,6 +537,38 @@ function toggleMobileSidebar(forceOpen) {
   if (backdrop) backdrop.classList.toggle('hidden', !open);
 }
 
+function getCollapsedGroups() {
+  try {
+    return JSON.parse(localStorage.getItem('bm_collapsed_groups') || '{}') || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function applyNavGroupStates() {
+  const collapsed = getCollapsedGroups();
+  document.querySelectorAll('#sidebarNav .nav-group[data-group]').forEach(grp => {
+    const id = grp.getAttribute('data-group');
+    const isCollapsed = !!collapsed[id];
+    grp.classList.toggle('collapsed', isCollapsed);
+    const btn = grp.querySelector('.nav-group-toggle');
+    if (btn) btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+  });
+}
+
+function toggleNavGroup(groupId, btnEl) {
+  const collapsed = getCollapsedGroups();
+  const nextCollapsed = !collapsed[groupId];
+  collapsed[groupId] = nextCollapsed;
+  localStorage.setItem('bm_collapsed_groups', JSON.stringify(collapsed));
+  const grp = btnEl?.closest('.nav-group') || document.querySelector(`#sidebarNav .nav-group[data-group="${groupId}"]`);
+  if (grp) {
+    grp.classList.toggle('collapsed', nextCollapsed);
+    const tBtn = grp.querySelector('.nav-group-toggle');
+    if (tBtn) tBtn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+  }
+}
+
 function navigate(section, btnEl) {
   if (section === 'superadmin') section = 'sa-overview';
   state.currentSection = section;
@@ -540,7 +579,19 @@ function navigate(section, btnEl) {
 
   document.querySelectorAll('#sidebarNav .nav-btn').forEach(b => b.classList.remove('active'));
   const activeBtn = btnEl || document.querySelector(`#sidebarNav .nav-btn[data-section="${section}"]`);
-  if (activeBtn) activeBtn.classList.add('active');
+  if (activeBtn) {
+    activeBtn.classList.add('active');
+    const parentGrp = activeBtn.closest('.nav-group');
+    if (parentGrp?.classList.contains('collapsed')) {
+      const grpId = parentGrp.getAttribute('data-group');
+      const collapsed = getCollapsedGroups();
+      delete collapsed[grpId];
+      localStorage.setItem('bm_collapsed_groups', JSON.stringify(collapsed));
+      parentGrp.classList.remove('collapsed');
+      const tBtn = parentGrp.querySelector('.nav-group-toggle');
+      if (tBtn) tBtn.setAttribute('aria-expanded', 'true');
+    }
+  }
   toggleMobileSidebar(false);
 
   applyThemeTokens(state.theme, null, isPlatformSec(section));
