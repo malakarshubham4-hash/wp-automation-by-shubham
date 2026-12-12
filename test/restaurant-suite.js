@@ -329,6 +329,39 @@ async function run() {
     assert.strictEqual(o2.duplicatePrevented, true);
   });
 
+  await check('Case 36: "Iske saath aur kuch?" upsell prompt, Haan/Nahi add-more, and multi-item phrase ("aur"/"ke saath")', async () => {
+    await addMenu({ name: 'VEG THALI', price: '150', category: 'THALI', vegType: 'veg', available: true });
+    await addMenu({ name: 'VEG THALI', price: '170', category: 'THALI', vegType: 'veg', description: 'PARCEL', available: true });
+    await addMenu({ name: 'Lassi', price: '50', category: 'Beverages', vegType: 'veg', available: true });
+
+    const c3 = '919800550001@s.whatsapp.net';
+    let r = await sendWa(c3, 'Veg thali');
+    assert(r.includes('1. VEG THALI') && r.includes('2. VEG THALI (PARCEL)'));
+    r = await sendWa(c3, '150 wala');
+    assert(r.includes('kitne') && r.includes('VEG THALI'));
+    r = await sendWa(c3, '1');
+    assert(r.includes('VEG THALI x 1') && r.includes('iske saath aur kuch'), `Expected add-more prompt, got: ${r}`);
+
+    // Customer says "Haan" -> suggests Beverages/real menu items!
+    r = await sendWa(c3, 'Haan');
+    assert(r.includes('Lassi') && r.includes('50'), `Expected Lassi suggestion, got: ${r}`);
+
+    // Pick suggestion option 1 (Lassi) -> qty 2 -> running total ₹250!
+    r = await sendWa(c3, '1');
+    assert(r.includes('Lassi') && r.includes('kitne'), `Got: ${r}`);
+    r = await sendWa(c3, '2');
+    assert(r.includes('Total: ₹250') && r.includes('iske saath aur kuch'), `Got: ${r}`);
+
+    // Customer says "Bas itna hi" -> prompts cleanly for Delivery or Pickup
+    r = await sendWa(c3, 'Bas itna hi');
+    assert(r.includes('Delivery') && r.includes('Pickup'));
+
+    // Separate customer sends compound multi-item phrase directly: "1 Paneer Pizza ke saath 2 Lassi"
+    const c4 = '919800550002@s.whatsapp.net';
+    r = await sendWa(c4, '1 Paneer Pizza ke saath 2 Lassi');
+    assert(r.includes('Paneer Pizza x 1, Lassi x 2') && r.includes('Total: ₹280') && r.includes('iske saath aur kuch'), `Got: ${r}`);
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });

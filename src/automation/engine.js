@@ -22,6 +22,10 @@ const {
   matchMenuProduct,
   formatAmbiguousItemList,
   resolveAmbiguousChoice,
+  addOrIncrementCartItem,
+  extractInlineQtyAndItem,
+  parseMultiItemOrderText,
+  buildAddMorePrompt,
   buildProductQueryReply,
   parseQuantityText,
   handleOrderStep,
@@ -594,8 +598,33 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       }
     }
 
-    // 7d. Direct Item Selection (e.g. "Pizza chahiye", "Paneer Pizza", "2 Paneer Pizza", "1")
-    const itemMatch = smartMatchMenuProduct(text, products);
+    // 7d. Multi-Item or Single Direct Item Selection (e.g. "Veg thali 150 aur Lassi", "Pizza chahiye", "2 Paneer Pizza")
+    const multiIdle = parseMultiItemOrderText(text, products);
+    if (multiIdle) {
+      let cart = [];
+      for (const entry of multiIdle) {
+        cart = addOrIncrementCartItem(cart, entry.item, entry.quantity);
+      }
+      await repo.upsertConversation(businessId, jid, {
+        flowId: 'product_order',
+        stepIndex: 0,
+        answers: {
+          state: RESTAURANT_STATES.DELIVERY_OR_PICKUP,
+          items: cart
+        },
+        awaitingConfirmation: false
+      });
+      const addedSummary = multiIdle.map(m => `${m.item.name} x ${m.quantity}`).join(', ');
+      await sendFn(businessId, jid, buildAddMorePrompt(cart, { summaryText: addedSummary }), { senderType: 'bot' });
+      await repo.upsertContact(businessId, jid, {
+        welcomedAt: contact.welcomed_at || new Date().toISOString(),
+        lastAutoReplyAt: new Date().toISOString()
+      });
+      return { status: 'multi_item_order_started' };
+    }
+
+    const idleInline = extractInlineQtyAndItem(text);
+    const itemMatch = smartMatchMenuProduct(idleInline.qty ? idleInline.itemText : text, products);
     if (itemMatch.matchType === 'unavailable') {
       await sendFn(businessId, jid, `Maaf kijiye, *${itemMatch.item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`, { senderType: 'bot' });
       return { status: 'item_unavailable' };
@@ -628,21 +657,26 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     }
     if (itemMatch.matchType === 'exact') {
       const item = itemMatch.item;
-      const inlineQtyMatch = text.match(/^\s*(\d{1,2})\s+[a-zA-Z]/);
-      const inlineQty = inlineQtyMatch ? parseQuantityText(inlineQtyMatch[1]) : null;
+      const inlineQty = idleInline.qty;
       const pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
 
       if (inlineQty) {
+        const cart = addOrIncrementCartItem([], pendingItem, inlineQty);
         await repo.upsertConversation(businessId, jid, {
           flowId: 'product_order',
           stepIndex: 0,
           answers: {
             state: RESTAURANT_STATES.DELIVERY_OR_PICKUP,
-            items: [{ ...pendingItem, quantity: inlineQty }]
+            items: cart
           },
           awaitingConfirmation: false
         });
-        await sendFn(businessId, jid, `Noted! *${item.name} x ${inlineQty}* add kar diya gaya hai.\n\nAap *Delivery* chahenge ya *Pickup*?`, { senderType: 'bot' });
+        await sendFn(
+          businessId,
+          jid,
+          buildAddMorePrompt(cart, { name: item.name, quantity: inlineQty, lineTotal: pendingItem.unitPrice * inlineQty }),
+          { senderType: 'bot' }
+        );
       } else {
         await repo.upsertConversation(businessId, jid, {
           flowId: 'product_order',

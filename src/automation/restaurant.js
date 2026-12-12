@@ -688,6 +688,123 @@ function buildOrderSummary(answers = {}) {
   return lines.join('\n');
 }
 
+function addOrIncrementCartItem(items = [], itemObj = {}, qty = 1) {
+  const next = Array.isArray(items) ? items.map(x => ({ ...x })) : [];
+  const priceNum = Number(itemObj.unitPrice ?? itemObj.price ?? 0) || 0;
+  const idx = next.findIndex(x =>
+    x.id && itemObj.id
+      ? x.id === itemObj.id
+      : x.name === itemObj.name && Number(x.unitPrice || 0) === priceNum
+  );
+  if (idx >= 0) {
+    next[idx].quantity += qty;
+  } else {
+    next.push({
+      id: itemObj.id || '',
+      name: itemObj.name,
+      unitPrice: priceNum,
+      quantity: qty
+    });
+  }
+  return next;
+}
+
+function extractInlineQtyAndItem(rawSegment = '') {
+  const trimmed = String(rawSegment || '').trim();
+  if (!trimmed) return { qty: null, itemText: '' };
+  const leadNum = trimmed.match(/^(\d{1,2})\s+(.+)$/);
+  if (leadNum) {
+    const q = parseQuantityText(leadNum[1]);
+    if (q) return { qty: q, itemText: leadNum[2].trim() };
+  }
+  const wordNumMap = { ek: 1, one: 1, do: 2, two: 2, teen: 3, three: 3, char: 4, four: 4, paanch: 5, panch: 5, five: 5 };
+  const leadWord = trimmed.match(/^(ek|one|do|two|teen|three|char|four|paanch|panch|five)\s+(?:plate|plates|piece|pieces|pcs)?\s*(.+)$/i);
+  if (leadWord) {
+    const q = wordNumMap[leadWord[1].toLowerCase()];
+    if (q) return { qty: q, itemText: leadWord[2].trim() };
+  }
+  return { qty: null, itemText: trimmed };
+}
+
+function parseMultiItemOrderText(text = '', allProducts = []) {
+  const cleanRaw = String(text || '').trim();
+  if (!cleanRaw || detectRestaurantIntent(cleanRaw)) return null;
+  const segments = cleanRaw
+    .split(/\s*(?:,|\+|&|\bke\s+saath\b|\bke\s+sath\b|\bsaath\s+mein\b|\baur\b|\band\b)\s*/i)
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (segments.length < 2) return null;
+
+  const parsed = [];
+  for (const seg of segments) {
+    const { qty, itemText } = extractInlineQtyAndItem(seg);
+    if (!itemText || itemText.length < 2) return null;
+    const matched = smartMatchMenuProduct(itemText, allProducts, { disableNumeric: true });
+    if (matched.matchType !== 'exact' || !matched.item) return null;
+    parsed.push({
+      item: matched.item,
+      quantity: qty || 1,
+      hadExplicitQty: !!qty
+    });
+  }
+  return parsed.length >= 2 ? parsed : null;
+}
+
+function buildComplementarySuggestions(currentItems = [], allProducts = []) {
+  const inCartIds = new Set((currentItems || []).map(i => i.id).filter(Boolean));
+  const inCartNames = new Set((currentItems || []).map(i => normalizeText(i.name)));
+  const available = getOrderedAvailableProducts(allProducts).filter(p => {
+    if (p.id && inCartIds.has(p.id)) return false;
+    if (inCartNames.has(normalizeText(p.name))) return false;
+    return hasValidPrice(p);
+  });
+  if (!available.length) return [];
+
+  const cartCats = new Set(
+    (currentItems || [])
+      .map(ci => {
+        const prod = (allProducts || []).find(p => p.id === ci.id || normalizeText(p.name) === normalizeText(ci.name));
+        return normalizeText(prod?.category || '');
+      })
+      .filter(Boolean)
+  );
+
+  const preferredCatRegex = /(beverage|drink|shake|juice|lassi|coffee|tea|dessert|sweet|raita|bread|roti|naan|starter|snack|side)/i;
+  const differentCat = available.filter(p => !cartCats.has(normalizeText(p.category || '')));
+  const preferred = differentCat.filter(p => preferredCatRegex.test(`${p.category || ''} ${p.name || ''}`));
+  const pool = [...preferred, ...differentCat.filter(p => !preferred.includes(p)), ...available];
+
+  const unique = [];
+  const seenIds = new Set();
+  for (const p of pool) {
+    if (seenIds.has(p.id)) continue;
+    seenIds.add(p.id);
+    unique.push(p);
+    if (unique.length >= 5) break;
+  }
+  return unique;
+}
+
+function buildAddMorePrompt(items = [], lastAdded = null) {
+  const totals = computeOrderTotals(items);
+  const lines = [];
+  if (lastAdded?.summaryText) {
+    lines.push(`✅ *${lastAdded.summaryText}* aapke order mein add ho gaye hain!`);
+  } else if (lastAdded?.name) {
+    const qty = lastAdded.quantity || 1;
+    const priceBit = lastAdded.lineTotal ? ` (₹${lastAdded.lineTotal})` : '';
+    lines.push(`✅ *${lastAdded.name} x ${qty}*${priceBit} aapke order mein add ho gaya hai!`);
+  }
+  if (totals.items.length) {
+    lines.push(`🛒 Current Order: ${totals.itemsSummary}${totals.total ? ` (Total: ₹${totals.total})` : ''}`);
+  }
+  lines.push('');
+  lines.push('Kya aap iske saath aur kuch order karna chahenge?');
+  lines.push('• Aur item add karne ke liye item ka naam likhein (ya *MENU* dekhein)');
+  lines.push('• Aage badhne ke liye *Delivery* ya *Pickup* likhein. 😊');
+  return lines.join('\n');
+}
+
 function getMissingOrderState(answers = {}) {
   if (!Array.isArray(answers.items) || !answers.items.length) return RESTAURANT_STATES.MENU_SELECTION;
   if (!answers.orderType) return RESTAURANT_STATES.DELIVERY_OR_PICKUP;
@@ -708,7 +825,7 @@ function promptForState(state, answers = {}, settings = {}) {
     return `Zaroor! Aap kitne *${answers.pendingItem?.name || 'item'}* order karna chahenge?`;
   }
   if (state === RESTAURANT_STATES.DELIVERY_OR_PICKUP) {
-    return 'Aap *Delivery* chahenge ya *Pickup*? (Aur item add karne ke liye item ka naam bhi likh sakte hain)';
+    return buildAddMorePrompt(answers.items, answers._lastAdded || null);
   }
   if (state === RESTAURANT_STATES.DELIVERY_ADDRESS) {
     return 'Apna complete delivery address share kijiye.';
@@ -733,14 +850,17 @@ async function advanceOrderState(businessId, jid, answers, settings = {}) {
   if (awaitingConf && !answers.confirmationNonce) {
     answers.confirmationNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   }
+  const reply = promptForState(nextState, answers, settings);
+  const cleanAnswers = { ...answers, state: nextState };
+  delete cleanAnswers._lastAdded;
   await repo.upsertConversation(businessId, jid, {
     flowId: 'product_order',
-    answers: { ...answers, state: nextState },
+    answers: cleanAnswers,
     awaitingConfirmation: awaitingConf
   });
   return {
     handled: true,
-    reply: promptForState(nextState, answers, settings)
+    reply
   };
 }
 
@@ -944,16 +1064,12 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
     const item = matched.item;
     answers.pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
     // Check if user already included a quantity in the same message (e.g. "2 Paneer Pizza")
-    const inlineQtyMatch = text.match(/^\s*(\d{1,2})\s+[a-zA-Z]/);
-    if (inlineQtyMatch) {
-      const qty = parseQuantityText(inlineQtyMatch[1]);
-      if (qty) {
-        const existingIdx = answers.items.findIndex(x => x.name === item.name);
-        if (existingIdx >= 0) answers.items[existingIdx].quantity += qty;
-        else answers.items.push({ ...answers.pendingItem, quantity: qty });
-        delete answers.pendingItem;
-        return advanceOrderState(businessId, jid, answers, settings);
-      }
+    const inline = extractInlineQtyAndItem(text);
+    if (inline.qty) {
+      answers.items = addOrIncrementCartItem(answers.items, answers.pendingItem, inline.qty);
+      answers._lastAdded = { name: item.name, quantity: inline.qty, lineTotal: (answers.pendingItem.unitPrice || 0) * inline.qty };
+      delete answers.pendingItem;
+      return advanceOrderState(businessId, jid, answers, settings);
     }
 
     answers.state = RESTAURANT_STATES.QUANTITY;
@@ -977,20 +1093,17 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
     if (!pending) {
       return advanceOrderState(businessId, jid, answers, settings);
     }
-    const existingIdx = answers.items.findIndex(x => x.name === pending.name);
-    if (existingIdx >= 0) {
-      answers.items[existingIdx].quantity += qty;
-    } else {
-      answers.items.push({ ...pending, quantity: qty });
-    }
+    answers.items = addOrIncrementCartItem(answers.items, pending, qty);
+    answers._lastAdded = { name: pending.name, quantity: qty, lineTotal: (Number(pending.unitPrice || 0) || 0) * qty };
     delete answers.pendingItem;
     return advanceOrderState(businessId, jid, answers, settings);
   }
 
-  // STATE: DELIVERY_OR_PICKUP (also allows adding another menu item seamlessly!)
+  // STATE: DELIVERY_OR_PICKUP (asks "Iske saath aur kuch?", handles Yes/No/multi-item/ambiguous + Delivery/Pickup!)
   if (state === RESTAURANT_STATES.DELIVERY_OR_PICKUP) {
     const mode = parseDeliveryMode(text);
     if (mode) {
+      delete answers.pendingAmbiguous;
       answers.orderType = mode;
       if (mode === 'pickup') {
         answers.address = '';
@@ -998,13 +1111,108 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
       return advanceOrderState(businessId, jid, answers, settings);
     }
 
-    // Check if customer wants to add another menu item before choosing delivery/pickup
-    const matched = matchMenuProduct(text, products);
+    // Customer says "Nahi / Bas itna hi / No more" -> move cleanly to Delivery or Pickup choice!
+    if (NO_WORDS.has(normalized) || /^(bas|bas itna hi|itna hi|aur kuch nahi|kuch nahi|nothing|nothing else|no more|thats it|that s it|done)$/i.test(normalized)) {
+      delete answers.pendingAmbiguous;
+      await repo.upsertConversation(businessId, jid, { answers });
+      return {
+        handled: true,
+        reply: 'Theek hai! 😊 Ab batayein — aap *Delivery* chahenge ya *Pickup*?'
+      };
+    }
+
+    // Customer says "Haan / Aur kuch add karna hai / Kya suggest karoge" -> suggest real active items!
+    if (YES_WORDS.has(normalized) || /^(aur|aur kuch|aur add|add more|ek aur|yes add|haan aur|haa aur|kuch aur|kya aur hai|suggestions?)$/i.test(normalized)) {
+      const suggestions = buildComplementarySuggestions(answers.items, products);
+      if (suggestions.length) {
+        answers.pendingAmbiguous = {
+          mode: 'order',
+          candidates: suggestions.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
+        };
+        await repo.upsertConversation(businessId, jid, { answers });
+        const list = formatAmbiguousItemList(suggestions);
+        return {
+          handled: true,
+          reply: `Bilkul! 😊 Aap iske saath inmein se kuch add kar sakte hain:\n\n${list}\n\nJo add karna ho uska number (*1*, *2*) ya naam likhein, ya poora menu dekhne ke liye *MENU* likhein!`
+        };
+      }
+      delete answers.pendingAmbiguous;
+      answers.state = RESTAURANT_STATES.MENU_SELECTION;
+      await repo.upsertConversation(businessId, jid, { answers });
+      return {
+        handled: true,
+        reply: 'Bilkul! 😊 Aur kya add karna chahenge? Item ka naam likhein ya *MENU* dekhein.'
+      };
+    }
+
+    // Resolve previously shown ambiguous/suggested options ("1", "150 wala", "parcel", etc.)
+    if (answers.pendingAmbiguous?.candidates?.length) {
+      const resolved = resolveAmbiguousChoice(text, answers.pendingAmbiguous.candidates, products);
+      if (resolved.matched && resolved.item) {
+        delete answers.pendingAmbiguous;
+        if (resolved.unavailable) {
+          await repo.upsertConversation(businessId, jid, { answers });
+          return {
+            handled: true,
+            reply: `Maaf kijiye, *${resolved.item.name}* abhi available nahi hai. Kripya koi aur item chunein ya *Delivery* / *Pickup* likhein.`
+          };
+        }
+        const item = resolved.item;
+        answers.pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
+        answers.state = RESTAURANT_STATES.QUANTITY;
+        await repo.upsertConversation(businessId, jid, { answers });
+        return {
+          handled: true,
+          reply: `Zaroor! Aap kitne *${item.name}*${item.price ? ` (₹${item.price})` : ''} order karna chahenge?`
+        };
+      }
+    }
+
+    // Multi-item phrase mid-order (e.g. "2 Lassi aur 1 Cold Coffee")
+    const multiItems = parseMultiItemOrderText(text, products);
+    if (multiItems) {
+      delete answers.pendingAmbiguous;
+      for (const entry of multiItems) {
+        answers.items = addOrIncrementCartItem(answers.items, entry.item, entry.quantity);
+      }
+      await repo.upsertConversation(businessId, jid, { answers });
+      return {
+        handled: true,
+        reply: buildAddMorePrompt(answers.items, {
+          summaryText: multiItems.map(m => `${m.item.name} x ${m.quantity}`).join(', ')
+        })
+      };
+    }
+
+    // Single item or inline qty item (e.g. "Veg Burger", "2 Lassi", or ambiguous "Veg thali")
+    const inline = extractInlineQtyAndItem(text);
+    const matched = matchMenuProduct(inline.itemText || text, products, { disableNumeric: true });
     if (matched.matchType === 'exact') {
-      answers.pendingItem = { id: matched.item.id, name: matched.item.name, unitPrice: Number(matched.item.price || 0) || 0 };
+      delete answers.pendingAmbiguous;
+      const item = matched.item;
+      const pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
+      if (inline.qty) {
+        answers.items = addOrIncrementCartItem(answers.items, pendingItem, inline.qty);
+        answers._lastAdded = { name: item.name, quantity: inline.qty, lineTotal: pendingItem.unitPrice * inline.qty };
+        return advanceOrderState(businessId, jid, answers, settings);
+      }
+      answers.pendingItem = pendingItem;
       answers.state = RESTAURANT_STATES.QUANTITY;
       await repo.upsertConversation(businessId, jid, { answers });
       return { handled: true, reply: `Zaroor! Aap kitne *${matched.item.name}* order karna chahenge?` };
+    }
+    if (matched.matchType === 'ambiguous') {
+      const candidates = matched.candidates.slice(0, 8);
+      answers.pendingAmbiguous = {
+        mode: 'order',
+        candidates: candidates.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
+      };
+      await repo.upsertConversation(businessId, jid, { answers });
+      const list = formatAmbiguousItemList(candidates);
+      return {
+        handled: true,
+        reply: `Aap inmein se kaunsa item add karna chahenge?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya item ka naam likhein.`
+      };
     }
     if (matched.matchType === 'unavailable') {
       return {
@@ -1015,7 +1223,7 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
 
     return {
       handled: true,
-      reply: 'Kripya batayein: aap *Delivery* chahenge ya *Pickup*?'
+      reply: 'Kripya batayein: aur item add karna ho to naam likhein (ya *MENU* dekhein), warna aage badhne ke liye *Delivery* ya *Pickup* chunein. 😊'
     };
   }
 
@@ -1211,6 +1419,10 @@ module.exports = {
   matchMenuProduct,
   formatAmbiguousItemList,
   resolveAmbiguousChoice,
+  addOrIncrementCartItem,
+  extractInlineQtyAndItem,
+  parseMultiItemOrderText,
+  buildAddMorePrompt,
   buildProductQueryReply,
   parseQuantityText,
   parseDeliveryMode,
