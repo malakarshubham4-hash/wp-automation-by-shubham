@@ -198,6 +198,7 @@ class WhatsAppManager {
             keys: makeCacheableSignalKeyStore(state.keys, baileysLogger)
           },
           msgRetryCounterCache,
+          shouldIgnoreJid: jid => shouldIgnoreJid(jid),
           printQRInTerminal: false,
           syncFullHistory: false,
           markOnlineOnConnect: true,

@@ -262,10 +262,11 @@ async function runSuite() {
   });
 
   // 7. Group, Status, Broadcast, Newsletter Blocking + Deduplication
-  record('7. Group/Status/Newsletter blocking & message deduplication', async () => {
+  record('7. Group/Status/Newsletter/@bot blocking, append sync skip & message deduplication', async () => {
     assert.strictEqual(shouldIgnoreJid('1203630123456@g.us'), true);
     assert.strictEqual(shouldIgnoreJid('status@broadcast'), true);
     assert.strictEqual(shouldIgnoreJid('12345@newsletter'), true);
+    assert.strictEqual(shouldIgnoreJid('867051314767696@bot'), true);
     assert.strictEqual(shouldIgnoreJid('919876543210@s.whatsapp.net'), false);
 
     const beforeCount = outboundLog.length;
@@ -280,6 +281,28 @@ async function runSuite() {
       message: { conversation: 'hi' }
     });
     assert.strictEqual(statusRes.ignored, true);
+
+    const botRes = await waManager.handleRawUpsertMessage(bizAId, {
+      key: { remoteJid: '867051314767696@bot', id: 'meta_ai_1', fromMe: false },
+      message: { conversation: 'hi' }
+    });
+    assert.strictEqual(botRes.ignored, true, '@bot Meta AI messages must be ignored');
+
+    const appendRes = await waManager.handleRawUpsertMessage(
+      bizAId,
+      {
+        key: { remoteJid: '919700000099@s.whatsapp.net', id: 'append_sync_1', fromMe: false },
+        message: { conversation: 'Hello old message' }
+      },
+      { upsertType: 'append' }
+    );
+    assert.strictEqual(appendRes.ignored, true, 'History sync append events must be ignored');
+    assert.strictEqual(appendRes.reason, 'history_sync');
+    assert.strictEqual(
+      outboundLog.slice(beforeCount).filter(m => m.to === '919700000099@s.whatsapp.net').length,
+      0,
+      'Must never reply to append sync messages'
+    );
 
     // Duplicate message ID test
     await waManager.handleRawUpsertMessage(bizAId, {

@@ -43,6 +43,7 @@ function shouldIgnoreJid(jid = '') {
     normalized.endsWith('@g.us') ||
     normalized.endsWith('@newsletter') ||
     normalized.endsWith('@broadcast') ||
+    normalized.endsWith('@bot') ||
     normalized.startsWith('broadcast')
   );
 }
