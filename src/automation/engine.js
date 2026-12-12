@@ -20,6 +20,8 @@ const {
   formatRestaurantMenu,
   smartMatchMenuProduct,
   matchMenuProduct,
+  formatAmbiguousItemList,
+  resolveAmbiguousChoice,
   buildProductQueryReply,
   parseQuantityText,
   handleOrderStep,
@@ -448,16 +450,106 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       return { status: isReturning ? 'restaurant_returning_greeting' : 'restaurant_welcome_greeting' };
     }
 
+    // 7a-bis. Pending ambiguous item disambiguation (customer replies "1", "150", "150 wala", "parcel", etc.)
+    const pendingAmb = conv.answers?.pendingAmbiguous;
+    if (pendingAmb?.candidates?.length) {
+      if (NO_WORDS.has(normalized) || ['cancel', 'stop', 'leave it'].includes(normalized)) {
+        const nextAnswers = { ...(conv.answers || {}) };
+        delete nextAnswers.pendingAmbiguous;
+        await repo.upsertConversation(businessId, jid, { answers: nextAnswers });
+        await sendFn(businessId, jid, 'Theek hai! 😊 Koi aur item dekhne ke liye *MENU* ya item ka naam likhein.', { senderType: 'bot' });
+        return { status: 'ambiguous_cancelled' };
+      }
+
+      const resolved = resolveAmbiguousChoice(text, pendingAmb.candidates, products);
+      if (resolved.matched && resolved.item) {
+        const item = resolved.item;
+        const nextAnswers = { ...(conv.answers || {}) };
+        delete nextAnswers.pendingAmbiguous;
+
+        if (resolved.unavailable) {
+          await repo.upsertConversation(businessId, jid, { answers: nextAnswers });
+          await sendFn(businessId, jid, `Maaf kijiye, *${item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`, { senderType: 'bot' });
+          return { status: 'item_unavailable' };
+        }
+
+        if (pendingAmb.mode === 'query') {
+          const qRes = buildProductQueryReply({
+            intent: pendingAmb.intent || RESTAURANT_INTENTS.ITEM_PRICE_QUERY,
+            subject: item.name,
+            usesContextRef: false,
+            products,
+            conv,
+            overrideItem: item
+          });
+          nextAnswers.lastQueriedItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
+          await repo.upsertConversation(businessId, jid, { answers: nextAnswers });
+          await sendFn(businessId, jid, qRes.reply, { senderType: 'bot' });
+          await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
+          return { status: 'ambiguous_query_resolved', item: item.name };
+        }
+
+        // Default: mode === 'order' -> start ordering selected variant immediately!
+        const pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
+        await repo.upsertConversation(businessId, jid, {
+          flowId: 'product_order',
+          stepIndex: 0,
+          answers: {
+            state: RESTAURANT_STATES.QUANTITY,
+            items: [],
+            pendingItem
+          },
+          awaitingConfirmation: false
+        });
+        const priceLabel = item.price ? ` (₹${item.price})` : '';
+        await sendFn(businessId, jid, `Zaroor! Aap kitne *${item.name}*${priceLabel} order karna chahenge?`, { senderType: 'bot' });
+        await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
+        return { status: 'ambiguous_order_resolved', item: item.name };
+      }
+
+      // If input looks like a numeric/price/option retry ("3", "200 wala", "option 4") that didn't match, re-prompt clearly!
+      const looksLikeOptionRetry = /\d|\b(wala|wali|option|first|second|third|pahla|doosra|number)\b/.test(normalized);
+      if (looksLikeOptionRetry && !detectRestaurantIntent(text)) {
+        const list = formatAmbiguousItemList(resolved.candidates);
+        await sendFn(
+          businessId,
+          jid,
+          `Mujhe aapka option samajh nahi aaya. 😊 Kripya inmein se option number (*1*, *2*), rate (*150 wala*), ya naam chunein:\n\n${list}`,
+          { senderType: 'bot' }
+        );
+        return { status: 'ambiguous_reprompted' };
+      }
+
+      // Customer switched topic (e.g. "Menu batao", "Hi", "Butter paneer"): clear pendingAmbiguous and fall through cleanly
+      const cleared = { ...(conv.answers || {}) };
+      delete cleared.pendingAmbiguous;
+      conv.answers = cleared;
+      await repo.upsertConversation(businessId, jid, { answers: cleared });
+    }
+
     // 7b. Priority Intent Detection:
     // 1) ITEM_PRICE_QUERY -> 2) ITEM_AVAILABILITY_QUERY -> 3) ITEM_INFORMATION_QUERY -> 4) GENERAL_MENU_QUERY
     const rIntent = detectRestaurantIntent(text);
     if (rIntent) {
       const qRes = buildProductQueryReply({ ...rIntent, products, conv });
+      const nextAnswers = { ...(conv.answers || {}) };
+      delete nextAnswers.pendingAmbiguous;
 
-      if (qRes.matchedItem && qRes.matchedItem.available !== false) {
-        await repo.upsertConversation(businessId, jid, {
-          answers: { ...(conv.answers || {}), lastQueriedItem: { id: qRes.matchedItem.id, name: qRes.matchedItem.name, unitPrice: Number(qRes.matchedItem.price || 0) || 0 } }
-        });
+      if (qRes.ambiguous && qRes.candidates?.length) {
+        nextAnswers.pendingAmbiguous = {
+          mode: 'query',
+          intent: rIntent.intent,
+          candidates: qRes.candidates.slice(0, 8).map(c => ({
+            id: c.id,
+            name: c.name,
+            price: c.price || '',
+            description: c.description || ''
+          }))
+        };
+        await repo.upsertConversation(businessId, jid, { answers: nextAnswers });
+      } else if (qRes.matchedItem && qRes.matchedItem.available !== false) {
+        nextAnswers.lastQueriedItem = { id: qRes.matchedItem.id, name: qRes.matchedItem.name, unitPrice: Number(qRes.matchedItem.price || 0) || 0 };
+        await repo.upsertConversation(businessId, jid, { answers: nextAnswers });
       } else if (qRes.missingPrice) {
         await db.query(
           `INSERT INTO tasks (id, business_id, title, phone, due_at, done)
@@ -509,8 +601,29 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       return { status: 'item_unavailable' };
     }
     if (itemMatch.matchType === 'ambiguous') {
-      const list = itemMatch.candidates.map((c, i) => `${i + 1}. ${c.name}${c.price ? ` – ₹${c.price}` : ''}`).join('\n');
-      await sendFn(businessId, jid, `Aap inmein se kaunsa item order karna chahenge?\n\n${list}\n\nKripya item ka naam likhein.`, { senderType: 'bot' });
+      const candidates = itemMatch.candidates.slice(0, 8);
+      await repo.upsertConversation(businessId, jid, {
+        answers: {
+          ...(conv.answers || {}),
+          pendingAmbiguous: {
+            mode: 'order',
+            candidates: candidates.map(c => ({
+              id: c.id,
+              name: c.name,
+              price: c.price || '',
+              description: c.description || ''
+            }))
+          }
+        }
+      });
+      const list = formatAmbiguousItemList(candidates);
+      await sendFn(
+        businessId,
+        jid,
+        `Aap inmein se kaunsa item order karna chahenge?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya item ka naam likhein.`,
+        { senderType: 'bot' }
+      );
+      await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
       return { status: 'item_ambiguous' };
     }
     if (itemMatch.matchType === 'exact') {
@@ -683,10 +796,11 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
   }
 
   // 13. POLITE FALLBACK & STAFF ESCALATION
-  const recentlyMenu = contact?.menu_shown_at && (Date.now() - new Date(contact.menu_shown_at).getTime() < 5 * 60 * 1000);
-  if (!recentlyMenu) {
+  const isTinyReactionAck = !normalized || ['ok', 'okay', 'k', 'kk', 'thanks', 'thank you', 'thx', 'hmm', 'hm', 'accha', 'theek hai', 'thik hai'].includes(normalized);
+  const recentlyAutoReplied = contact?.last_auto_reply_at && (Date.now() - new Date(contact.last_auto_reply_at).getTime() < 15 * 1000);
+  if (!isTinyReactionAck || !recentlyAutoReplied) {
     if (settings.businessType === 'restaurant') {
-      const restFallback = 'Maaf kijiye, main aapka message samajh nahi paaya. 😊\n\nMenu dekhne ke liye *MENU* likhein, order karne ke liye *ORDER* likhein, ya table booking ke liye *BOOK* likhein. Hamara staff bhi jald aapki madad karega.';
+      const restFallback = 'Maaf kijiye, main aapka message samajh nahi paaya. 😊\n\nMenu dekhne ke liye *MENU* likhein, order karne ke liye *ORDER* (ya item ka naam + rate) likhein, ya table booking ke liye *BOOK* likhein. Hamara staff bhi jald aapki madad karega.';
       await sendFn(businessId, jid, restFallback, { senderType: 'bot' });
     } else {
       const fallbackMsg = fallbackRule?.message || 'Thank you for your message. A staff member will review and reply shortly.';
@@ -694,8 +808,7 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       await sendFn(businessId, jid, applyBotIntro(fullReply, contact, settings), { senderType: 'bot' });
     }
     await repo.upsertContact(businessId, jid, {
-      lastAutoReplyAt: new Date().toISOString(),
-      menuShownAt: new Date().toISOString()
+      lastAutoReplyAt: new Date().toISOString()
     });
     return { status: 'fallback_sent' };
   }

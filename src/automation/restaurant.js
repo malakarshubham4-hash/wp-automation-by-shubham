@@ -248,22 +248,121 @@ function fuzzyMatchScore(query = '', candidate = '') {
   return 0;
 }
 
+function formatAmbiguousItemList(candidates = []) {
+  const counts = new Map();
+  for (const c of candidates) {
+    const k = normalizeText(c.name);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  return candidates.slice(0, 8).map((c, i) => {
+    const k = normalizeText(c.name);
+    const hasDesc = c.description && String(c.description).trim().length > 0 && String(c.description).trim().length <= 40;
+    const descTag = (counts.get(k) > 1 || hasDesc) && c.description && String(c.description).trim().length <= 40
+      ? ` (${String(c.description).trim()})`
+      : '';
+    const priceTag = hasValidPrice(c) ? ` – ₹${c.price}` : '';
+    return `${i + 1}. ${c.name}${descTag}${priceTag}`;
+  }).join('\n');
+}
+
+function disambiguateCandidates(candidates = [], rawInput = '') {
+  if (!Array.isArray(candidates) || candidates.length <= 1) return null;
+  const clean = normalizeText(rawInput);
+  if (!clean) return null;
+
+  // 1. Check explicit price mention (e.g. "150", "150 wala", "veg thali 150", "rs 170")
+  const numTokens = clean.match(/\b(\d{2,5})\b/g) || [];
+  for (const numStr of numTokens) {
+    const numVal = Number(numStr);
+    const priceMatches = candidates.filter(c => {
+      const p = Number(String(c.price || '').trim());
+      return !Number.isNaN(p) && p > 0 && p === numVal;
+    });
+    if (priceMatches.length === 1) {
+      return priceMatches[0];
+    }
+  }
+
+  // 2. Check distinguishing words across name, description, special_offer, and aliases
+  const extraTokens = clean
+    .split(' ')
+    .filter(t => t.length >= 2 && !QUERY_STOP_WORDS.has(t) && !new Set(['wala', 'wali', 'rs', 'rupees']).has(t));
+  if (!extraTokens.length) return null;
+
+  const scores = candidates.map(c => {
+    const haystack = normalizeText(
+      [c.name, c.description, c.special_offer, c.price, ...(Array.isArray(c.aliases) ? c.aliases : [])]
+        .filter(Boolean)
+        .join(' ')
+    );
+    const hTokens = new Set(haystack.split(' ').filter(Boolean));
+    let hit = 0;
+    for (const tok of extraTokens) {
+      if (hTokens.has(tok) || haystack.includes(tok)) hit++;
+    }
+    return { item: c, hit };
+  });
+
+  const bestHit = Math.max(...scores.map(s => s.hit));
+  if (bestHit <= 0) return null;
+  const winners = scores.filter(s => s.hit === bestHit);
+  if (winners.length === 1) {
+    return winners[0].item;
+  }
+  return null;
+}
+
+function resolveAmbiguousChoice(input = '', savedCandidates = [], allProducts = []) {
+  const clean = normalizeText(input);
+  if (!clean || !Array.isArray(savedCandidates) || !savedCandidates.length) {
+    return { matched: false, item: null, candidates: [] };
+  }
+
+  // Re-hydrate against live DB products while preserving exact shown order
+  const byId = new Map((allProducts || []).map(p => [p.id, p]));
+  const candidates = savedCandidates
+    .map(c => byId.get(c.id) || c)
+    .filter(Boolean);
+
+  if (!candidates.length) return { matched: false, item: null, candidates: [] };
+
+  // 1. Numeric option choice: "1", "2", "option 1", "1st", "first", "pahla"
+  const ordMap = { first: 1, '1st': 1, pahla: 1, pehla: 1, pehle: 1, second: 2, '2nd': 2, doosra: 2, dusra: 2, third: 3, '3rd': 3, teesra: 3, tisra: 3 };
+  if (ordMap[clean] && ordMap[clean] <= candidates.length) {
+    const picked = candidates[ordMap[clean] - 1];
+    return { matched: true, unavailable: picked.available === false, item: picked, candidates };
+  }
+  const optMatch = clean.match(/^(?:option|number|no|num|item|choice)?\s*(\d{1,2})\s*(?:st|nd|rd|th|wala|wali|number|option)?$/);
+  if (optMatch) {
+    const idx = parseInt(optMatch[1], 10);
+    if (idx >= 1 && idx <= candidates.length) {
+      const picked = candidates[idx - 1];
+      return { matched: true, unavailable: picked.available === false, item: picked, candidates };
+    }
+    // Check if the number actually matches a configured price (e.g. customer wrote "150" without "wala")
+  }
+
+  // 2. Price or distinguishing description/name token match (e.g. "150", "150 wala", "parcel", "veg thali 150")
+  const picked = disambiguateCandidates(candidates, clean);
+  if (picked) {
+    return { matched: true, unavailable: picked.available === false, item: picked, candidates };
+  }
+
+  return { matched: false, item: null, candidates };
+}
+
 /**
  * Smart product matching across ALL configured products (both active & inactive).
  * Supports exact names, aliases, word-order variations ("paneer butter" vs "butter paneer"),
- * safe fuzzy typo matching, ambiguity clarification, and inactive status detection.
+ * safe fuzzy typo matching, price/variant disambiguation, ambiguity clarification, and inactive status.
  */
 function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
   const clean = normalizeText(input);
   if (!clean) return { matchType: 'none', item: null, candidates: [] };
 
-  const subject = options.subject !== undefined ? normalizeText(options.subject) : extractProductQuerySubject(clean);
-  const query = subject || clean;
-  if (!query || query.length < 2) return { matchType: 'none', item: null, candidates: [] };
-
   const list = allProducts || [];
 
-  // 1. Numeric menu index (only when not a query sentence)
+  // 1. Numeric menu index (only when not a query sentence; supports single-digit "1", "2", etc.)
   if (/^\d+$/.test(clean) && !options.disableNumeric) {
     const available = getOrderedAvailableProducts(list);
     const idx = parseInt(clean, 10) - 1;
@@ -271,6 +370,10 @@ function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
       return { matchType: 'exact', item: available[idx], candidates: [available[idx]] };
     }
   }
+
+  const subject = options.subject !== undefined ? normalizeText(options.subject) : extractProductQuerySubject(clean);
+  const query = subject || clean;
+  if (!query || query.length < 2) return { matchType: 'none', item: null, candidates: [] };
 
   // 2. Exact match on name or alias (prefer active if duplicate names exist)
   const exactMatches = [];
@@ -286,10 +389,15 @@ function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
   }
   if (exactMatches.length > 1) {
     const activeExact = exactMatches.filter(p => p.available !== false);
-    if (activeExact.length === 1) {
-      return { matchType: 'exact', item: activeExact[0], candidates: [activeExact[0]] };
+    const pool = activeExact.length ? activeExact : exactMatches;
+    if (pool.length === 1) {
+      return { matchType: 'exact', item: pool[0], candidates: [pool[0]] };
     }
-    return { matchType: 'ambiguous', item: null, candidates: activeExact.length ? activeExact : exactMatches };
+    const picked = disambiguateCandidates(pool, clean);
+    if (picked) {
+      return { matchType: picked.available === false ? 'unavailable' : 'exact', item: picked, candidates: [picked] };
+    }
+    return { matchType: 'ambiguous', item: null, candidates: pool };
   }
 
   // 3. Token-subset & safe fuzzy matching across all products
@@ -323,12 +431,16 @@ function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
     };
   }
 
-  // If multiple candidates match, NEVER pick an uncertain item automatically!
+  // If multiple candidates match, first check if price or description variant in input already resolves it!
   const activeClose = close.map(c => c.product).filter(p => p.available !== false);
   const allClose = close.map(c => c.product);
+  const pool = activeClose.length > 1 ? activeClose : allClose;
   if (allClose.length > 1) {
-    // Only if literally every candidate is identical except unavailable ones and 1 active exists? No, distinct names -> ambiguous
-    return { matchType: 'ambiguous', item: null, candidates: activeClose.length > 1 ? activeClose : allClose };
+    const picked = disambiguateCandidates(pool, clean);
+    if (picked) {
+      return { matchType: picked.available === false ? 'unavailable' : 'exact', item: picked, candidates: [picked] };
+    }
+    return { matchType: 'ambiguous', item: null, candidates: pool };
   }
 
   return { matchType: 'none', item: null, candidates: [] };
@@ -348,32 +460,40 @@ function hasValidPrice(item = {}) {
   return !Number.isNaN(num) && num > 0;
 }
 
-function buildProductQueryReply({ intent, subject, usesContextRef, products = [], conv = null }) {
+function buildProductQueryReply({ intent, subject, usesContextRef, products = [], conv = null, overrideItem = null }) {
   if (intent === RESTAURANT_INTENTS.GENERAL_MENU_QUERY) {
     return { reply: formatRestaurantMenu(products), matchedItem: null, intent };
   }
 
-  let effectiveSubject = subject;
-  if (usesContextRef && conv?.answers?.lastQueriedItem?.name) {
-    effectiveSubject = conv.answers.lastQueriedItem.name;
-  } else if (usesContextRef && conv?.answers?.pendingItem?.name) {
-    effectiveSubject = conv.answers.pendingItem.name;
+  let matched;
+  if (overrideItem) {
+    matched = {
+      matchType: overrideItem.available === false ? 'unavailable' : 'exact',
+      item: overrideItem,
+      candidates: [overrideItem]
+    };
+  } else {
+    let effectiveSubject = subject;
+    if (usesContextRef && conv?.answers?.lastQueriedItem?.name) {
+      effectiveSubject = conv.answers.lastQueriedItem.name;
+    } else if (usesContextRef && conv?.answers?.pendingItem?.name) {
+      effectiveSubject = conv.answers.pendingItem.name;
+    }
+
+    matched = effectiveSubject
+      ? smartMatchMenuProduct(effectiveSubject, products, { subject: effectiveSubject, disableNumeric: true })
+      : { matchType: 'none', item: null, candidates: [] };
   }
 
-  const matched = effectiveSubject
-    ? smartMatchMenuProduct(effectiveSubject, products, { subject: effectiveSubject, disableNumeric: true })
-    : { matchType: 'none', item: null, candidates: [] };
-
   if (matched.matchType === 'ambiguous') {
-    const list = matched.candidates
-      .slice(0, 8)
-      .map((c, i) => `${i + 1}. ${c.name}${hasValidPrice(c) ? ` – ₹${c.price}` : ''}`)
-      .join('\n');
+    const candidates = matched.candidates.slice(0, 8);
+    const list = formatAmbiguousItemList(candidates);
     return {
-      reply: `Aap inmein se kis item ke baare mein pooch rahe hain?\n\n${list}\n\nKripya exact item ka naam batayein. 😊`,
+      reply: `Aap inmein se kis item ke baare mein pooch rahe hain?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya exact item ka naam batayein. 😊`,
       matchedItem: null,
       intent,
-      ambiguous: true
+      ambiguous: true,
+      candidates
     };
   }
 
@@ -770,26 +890,56 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
 
   // STATE: MENU_SELECTION
   if (state === RESTAURANT_STATES.MENU_SELECTION) {
-    const matched = matchMenuProduct(text, products);
+    let matched;
+    if (answers.pendingAmbiguous?.candidates?.length) {
+      const resolved = resolveAmbiguousChoice(text, answers.pendingAmbiguous.candidates, products);
+      if (resolved.matched && resolved.item) {
+        delete answers.pendingAmbiguous;
+        matched = {
+          matchType: resolved.unavailable ? 'unavailable' : 'exact',
+          item: resolved.item,
+          candidates: [resolved.item]
+        };
+      }
+    }
+    if (!matched) {
+      matched = matchMenuProduct(text, products);
+    }
     if (matched.matchType === 'unavailable') {
+      await repo.upsertConversation(businessId, jid, { answers });
       return {
         handled: true,
         reply: `Maaf kijiye, *${matched.item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`
       };
     }
     if (matched.matchType === 'ambiguous') {
-      const list = matched.candidates.map((c, i) => `${i + 1}. ${c.name}${c.price ? ` – ₹${c.price}` : ''}`).join('\n');
+      const candidates = matched.candidates.slice(0, 8);
+      answers.pendingAmbiguous = {
+        mode: 'order',
+        candidates: candidates.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
+      };
+      await repo.upsertConversation(businessId, jid, { answers });
+      const list = formatAmbiguousItemList(candidates);
       return {
         handled: true,
-        reply: `Aap inmein se kaunsa item chahenge?\n\n${list}\n\nKripya poora item name likhein.`
+        reply: `Aap inmein se kaunsa item chahenge?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya poora item name likhein.`
       };
     }
     if (matched.matchType === 'none') {
+      if (answers.pendingAmbiguous?.candidates?.length) {
+        const list = formatAmbiguousItemList(answers.pendingAmbiguous.candidates);
+        return {
+          handled: true,
+          reply: `Kripya inmein se option number (*1*, *2*), rate (*150 wala*), ya item ka naam chunein:\n\n${list}`
+        };
+      }
       return {
         handled: true,
         reply: 'Maaf kijiye, ye item hamare menu mein nahi mila. Kripya sahi item name likhein ya *MENU* likhkar available items dekhein.'
       };
     }
+
+    delete answers.pendingAmbiguous;
 
     const item = matched.item;
     answers.pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
@@ -1059,6 +1209,8 @@ module.exports = {
   formatRestaurantMenu,
   smartMatchMenuProduct,
   matchMenuProduct,
+  formatAmbiguousItemList,
+  resolveAmbiguousChoice,
   buildProductQueryReply,
   parseQuantityText,
   parseDeliveryMode,

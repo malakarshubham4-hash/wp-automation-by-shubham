@@ -236,10 +236,42 @@ async function run() {
     assert(repB.includes('₹499') && !repB.includes('₹280'), 'Tenant B must see only its own ₹499 price');
   });
 
+  // 13. Same-name variant disambiguation ("150 wala", "1", "parcel", "Veg thali 150") even right after Menu
+  await testCase('13. Same-name item disambiguation ("150 wala", "1", "parcel", "Veg thali 150") works seamlessly', async () => {
+    await addItem(tokA, { name: 'VEG THALI', price: '150', category: 'THALI', vegType: 'veg', description: '', available: true });
+    await addItem(tokA, { name: 'VEG THALI', price: '170', category: 'THALI', vegType: 'veg', description: 'PARCEL', available: true });
+
+    // Customer A asks Menu first (sets menu_shown_at), then "Veg thali", then "150 wala"
+    const j1 = '919810000015@s.whatsapp.net';
+    await sendWa(bizA, j1, 'Menu batao');
+    const a1 = await sendWa(bizA, j1, 'Veg thali');
+    assert(a1.includes('1. VEG THALI') && a1.includes('150') && a1.includes('2. VEG THALI (PARCEL)') && a1.includes('170'), `Got: ${a1}`);
+    const a2 = await sendWa(bizA, j1, '150 wala');
+    assert(a2.includes('kitne') && a2.includes('VEG THALI') && a2.includes('150'), `Expected qty prompt for ₹150 VEG THALI, got: ${a2}`);
+
+    // Customer B chooses by option number "1"
+    const j2 = '919810000016@s.whatsapp.net';
+    await sendWa(bizA, j2, 'Veg thali');
+    const b2 = await sendWa(bizA, j2, '1');
+    assert(b2.includes('kitne') && b2.includes('VEG THALI') && b2.includes('150'), `Got: ${b2}`);
+
+    // Customer C specifies rate inline: "Veg thali 150"
+    const j3 = '919810000017@s.whatsapp.net';
+    const c1 = await sendWa(bizA, j3, 'Veg thali 150');
+    assert(c1.includes('kitne') && c1.includes('VEG THALI'), `Expected immediate ₹150 selection, got: ${c1}`);
+
+    // Customer D chooses variant description "parcel" and price query disambiguation by "2"
+    const j4 = '919810000018@s.whatsapp.net';
+    const d1 = await sendWa(bizA, j4, 'Veg thali price kitna hai?');
+    assert(d1.includes('1. VEG THALI') && d1.includes('2. VEG THALI (PARCEL)'), `Got: ${d1}`);
+    const d2 = await sendWa(bizA, j4, '2');
+    assert(d2.includes('VEG THALI ka price ₹170 hai'), `Got: ${d2}`);
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });
-  console.log(`\nMenu Price Suite: ${passed} passed, 0 failed out of 12 test cases.`);
+  console.log(`\nMenu Price Suite: ${passed} passed, 0 failed out of 13 test cases.`);
 }
 
 run().catch(err => {
