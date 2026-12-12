@@ -340,7 +340,7 @@ async function run() {
     r = await sendWa(c3, '150 wala');
     assert(r.includes('kitne') && r.includes('VEG THALI'));
     r = await sendWa(c3, '1');
-    assert(r.includes('VEG THALI x 1') && r.toLowerCase().includes('iske saath aur kuch'), `Expected add-more prompt, got: ${r}`);
+    assert(r.includes('VEG THALI x 1') && r.toLowerCase().includes('iske saath'), `Expected add-more combo prompt, got: ${r}`);
 
     // Customer says "Haan" -> suggests Beverages/real menu items!
     r = await sendWa(c3, 'Haan');
@@ -350,7 +350,7 @@ async function run() {
     r = await sendWa(c3, '1');
     assert(r.includes('Lassi') && r.includes('kitne'), `Got: ${r}`);
     r = await sendWa(c3, '2');
-    assert(r.includes('Total: ₹250') && r.toLowerCase().includes('iske saath aur kuch'), `Got: ${r}`);
+    assert(r.includes('Total: ₹250') && r.toLowerCase().includes('iske saath'), `Got: ${r}`);
 
     // Customer says "Final" / "Ho gaya" / "Bas itna hi" -> prompts warmly for Delivery or Pickup!
     r = await sendWa(c3, 'Final');
@@ -363,14 +363,48 @@ async function run() {
     r = await sendWa(c3b, 'Haa');
     assert(r.includes('kitni quantity chahiye'), `Expected polite qty clarify for Haa, got: ${r}`);
     r = await sendWa(c3b, '1');
-    assert(r.includes('Lassi x 1') && r.includes('aur kuch'));
+    assert(r.includes('Lassi x 1') && r.toLowerCase().includes('iske saath'), `Got: ${r}`);
     r = await sendWa(c3b, 'Ho gaya');
     assert(r.includes('Delivery') && r.includes('Pickup'), `Expected Ho gaya -> Delivery/Pickup, got: ${r}`);
 
     // Separate customer sends compound multi-item phrase directly: "1 Paneer Pizza ke saath 2 Lassi"
     const c4 = '919800550002@s.whatsapp.net';
     r = await sendWa(c4, '1 Paneer Pizza ke saath 2 Lassi');
-    assert(r.includes('Paneer Pizza x 1, Lassi x 2') && r.includes('Total: ₹280') && r.toLowerCase().includes('iske saath aur kuch'), `Got: ${r}`);
+    assert(r.includes('Paneer Pizza x 1, Lassi x 2') && r.includes('Total: ₹280') && r.toLowerCase().includes('iske saath'), `Got: ${r}`);
+  });
+
+  await check('Case 37: Chef food combinations (Soup -> Chinese/Rolls NOT Tea) & "Chowmin bhi" / "Noodles" alternatives + "Lassi bhi"', async () => {
+    await addMenu({ name: 'TEA', price: '20', category: 'BEVERAGES', vegType: 'veg', available: true });
+    await addMenu({ name: 'BLACK TEA', price: '20', category: 'BEVERAGES', vegType: 'veg', available: true });
+    await addMenu({ name: 'VEG SOUP', price: '80', category: 'VEG SOUP', vegType: 'veg', available: true });
+    await addMenu({ name: 'VEG MANCHURIYAN 1 PLET', price: '160', category: 'CHINESE VEG', vegType: 'veg', available: true });
+    await addMenu({ name: 'VEG FRIED RICE 1 PLATE', price: '120', category: 'KHAYALI PULAW', vegType: 'veg', available: true });
+    await addMenu({ name: 'VEG AMERICAN CHOUPSI 1 PLET', price: '190', category: 'CHINESE VEG', vegType: 'veg', available: true });
+
+    const c5 = '919800550004@s.whatsapp.net';
+    let r = await sendWa(c5, 'Veg soup');
+    assert(r.includes('VEG SOUP') && r.includes('kitne'));
+    r = await sendWa(c5, '1');
+    // Must suggest Chinese pairing (Manchurian / Fried Rice), NOT Tea!
+    assert(r.includes('VEG SOUP x 1') && (r.includes('MANCHURIYAN') || r.includes('CHOUPSI')), `Expected Soup combo suggestion, got: ${r}`);
+
+    // Asking "Ha" for combination suggests Manchurian/Choupsi/Fried Rice, NOT BLACK TEA!
+    r = await sendWa(c5, 'Ha');
+    assert(r.includes('VEG MANCHURIYAN') && r.includes('VEG FRIED RICE'), `Expected Chinese combos, got: ${r}`);
+    assert(!r.includes('BLACK TEA'), `Must NOT suggest Black Tea with Soup! Got: ${r}`);
+
+    // Asking out-of-menu "Chowmin bhi" / "Noodles" explains honestly & suggests Chinese/Noodles alternatives!
+    r = await sendWa(c5, 'Chowmin bhi');
+    assert(r.includes('Chowmin') && r.includes('menu mein nahi hai') && r.includes('VEG AMERICAN CHOUPSI'), `Got: ${r}`);
+    // Picking alternative 1 adds VEG AMERICAN CHOUPSI!
+    r = await sendWa(c5, '1');
+    assert(r.includes('VEG AMERICAN CHOUPSI') && r.includes('kitne'), `Got: ${r}`);
+    r = await sendWa(c5, '1');
+    assert(r.includes('Total: ₹270'), `Got: ${r}`);
+
+    // Hinglish filler stopword "Lassi bhi" matches Lassi cleanly!
+    r = await sendWa(c5, 'Lassi bhi');
+    assert(r.includes('Lassi') && r.includes('kitne'), `Expected Lassi match for "Lassi bhi", got: ${r}`);
   });
 
   server.close();

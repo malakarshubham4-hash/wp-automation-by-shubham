@@ -26,6 +26,7 @@ const {
   addOrIncrementCartItem,
   extractInlineQtyAndItem,
   parseMultiItemOrderText,
+  suggestAlternativesForMissingItem,
   buildAddMorePrompt,
   buildProductQueryReply,
   parseQuantityText,
@@ -615,7 +616,7 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
         awaitingConfirmation: false
       });
       const addedSummary = multiIdle.map(m => `${m.item.name} x ${m.quantity}`).join(', ');
-      await sendFn(businessId, jid, buildAddMorePrompt(cart, { summaryText: addedSummary }), { senderType: 'bot' });
+      await sendFn(businessId, jid, buildAddMorePrompt(cart, { summaryText: addedSummary }, products), { senderType: 'bot' });
       await repo.upsertContact(businessId, jid, {
         welcomedAt: contact.welcomed_at || new Date().toISOString(),
         lastAutoReplyAt: new Date().toISOString()
@@ -673,7 +674,7 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
         await sendFn(
           businessId,
           jid,
-          buildAddMorePrompt(cart, { name: item.name, quantity: inlineQty, lineTotal: pendingItem.unitPrice * inlineQty }),
+          buildAddMorePrompt(cart, { name: item.name, quantity: inlineQty, lineTotal: pendingItem.unitPrice * inlineQty }, products),
           { senderType: 'bot' }
         );
       } else {
@@ -694,6 +695,31 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
         lastAutoReplyAt: new Date().toISOString()
       });
       return { status: 'item_order_started' };
+    }
+    if (itemMatch.matchType === 'none' && !detectFlow(text, settings.businessType, modules)) {
+      const altIdle = suggestAlternativesForMissingItem(idleInline.qty ? idleInline.itemText : text, [], products);
+      if (altIdle.alternatives.length) {
+        await repo.upsertConversation(businessId, jid, {
+          answers: {
+            ...(conv.answers || {}),
+            pendingAmbiguous: {
+              mode: 'order',
+              candidates: altIdle.alternatives.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
+            }
+          }
+        });
+        await sendFn(
+          businessId,
+          jid,
+          formatAmbiguousPrompt(
+            altIdle.alternatives,
+            `Maaf kijiye sir/ma'am, *${altIdle.missingName}* abhi hamare menu mein nahi hai. 😊\n\nLekin ${altIdle.label} mein ye items available hain:`
+          ),
+          { senderType: 'bot' }
+        );
+        await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });
+        return { status: 'missing_item_alternatives_suggested' };
+      }
     }
   }
 
