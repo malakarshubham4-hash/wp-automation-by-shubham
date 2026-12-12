@@ -94,10 +94,19 @@ function detectFlow(text, businessType = 'freelancer', modules = {}) {
 
 function isLocationQuery(text = '') {
   const clean = normalizeText(text);
+  if (!clean) return false;
+  if (/^(change|edit)\s+/i.test(clean)) return false;
+  // Do not mistake a customer providing their own street/house address (with digits or long comma-separated words) for a store location question
+  if (/\d/.test(clean) && !/\b(where|kahan|kaha|kidhar|batao|bhejo|link|maps?|directions?)\b/.test(clean)) {
+    return false;
+  }
+  if (clean === 'address' || clean === 'location') return true;
   const kws = [
-    'location', 'google maps', 'google map', 'maps link', 'map link',
-    'address', 'directions', 'where are you', 'how to reach',
-    'kahan', 'kaha', 'kidhar', 'address batao', 'location bhejo', 'rasta batao',
+    'google maps', 'google map', 'maps link', 'map link',
+    'directions', 'where are you', 'how to reach',
+    'your address', 'your location', 'shop address', 'clinic address', 'restaurant address', 'office address',
+    'aapka address', 'apka address', 'aapki location',
+    'kahan', 'kaha', 'kidhar', 'address batao', 'address bhejo', 'location batao', 'location bhejo', 'rasta batao',
     'kothay', 'thikana', 'location pathan', 'map pathan', 'पता', 'लोकेशन', 'कहाँ'
   ];
   return kws.some(k => clean.includes(normalizeText(k)));

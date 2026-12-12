@@ -1059,21 +1059,21 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
     const field = normalized.split(' ')[1];
     if (field === 'name') {
       delete answers.name;
-      return advanceOrderState(businessId, jid, answers, settings);
+      return advanceOrderState(businessId, jid, answers, settings, products);
     }
     if (field === 'address' || field === 'delivery' || field === 'pickup') {
       delete answers.address;
       delete answers.orderType;
-      return advanceOrderState(businessId, jid, answers, settings);
+      return advanceOrderState(businessId, jid, answers, settings, products);
     }
     if (field === 'phone' || field === 'number' || field === 'mobile') {
       delete answers.phone;
-      return advanceOrderState(businessId, jid, answers, settings);
+      return advanceOrderState(businessId, jid, answers, settings, products);
     }
     if (field === 'items' || field === 'menu') {
       answers.items = [];
       delete answers.pendingItem;
-      return advanceOrderState(businessId, jid, answers, settings);
+      return advanceOrderState(businessId, jid, answers, settings, products);
     }
   }
 
@@ -1217,6 +1217,21 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
           reply: formatAmbiguousPrompt(answers.pendingAmbiguous.candidates, 'Ji, inmein se kaunsa option chahiye?')
         };
       }
+      const altMenu = suggestAlternativesForMissingItem(text, answers.items, products);
+      if (altMenu.alternatives.length) {
+        answers.pendingAmbiguous = {
+          mode: 'order',
+          candidates: altMenu.alternatives.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
+        };
+        await repo.upsertConversation(businessId, jid, { answers });
+        return {
+          handled: true,
+          reply: formatAmbiguousPrompt(
+            altMenu.alternatives,
+            `Maaf kijiye sir/ma'am, *${altMenu.missingName}* abhi hamare menu mein nahi hai. 😊\n\nLekin ${altMenu.label} mein ye items available hain:`
+          )
+        };
+      }
       return {
         handled: true,
         reply: 'Maaf kijiye, ye item hamare menu mein nahi mila. Kripya sahi item name likhein ya *MENU* likhkar available items dekhein.'
@@ -1233,7 +1248,7 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
       answers.items = addOrIncrementCartItem(answers.items, answers.pendingItem, inline.qty);
       answers._lastAdded = { name: item.name, quantity: inline.qty, lineTotal: (answers.pendingItem.unitPrice || 0) * inline.qty };
       delete answers.pendingItem;
-      return advanceOrderState(businessId, jid, answers, settings);
+      return advanceOrderState(businessId, jid, answers, settings, products);
     }
 
     answers.state = RESTAURANT_STATES.QUANTITY;
