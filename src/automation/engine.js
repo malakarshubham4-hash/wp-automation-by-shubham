@@ -21,6 +21,7 @@ const {
   smartMatchMenuProduct,
   matchMenuProduct,
   formatAmbiguousItemList,
+  formatAmbiguousPrompt,
   resolveAmbiguousChoice,
   addOrIncrementCartItem,
   extractInlineQtyAndItem,
@@ -514,11 +515,10 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       // If input looks like a numeric/price/option retry ("3", "200 wala", "option 4") that didn't match, re-prompt clearly!
       const looksLikeOptionRetry = /\d|\b(wala|wali|option|first|second|third|pahla|doosra|number)\b/.test(normalized);
       if (looksLikeOptionRetry && !detectRestaurantIntent(text)) {
-        const list = formatAmbiguousItemList(resolved.candidates);
         await sendFn(
           businessId,
           jid,
-          `Mujhe aapka option samajh nahi aaya. 😊 Kripya inmein se option number (*1*, *2*), rate (*150 wala*), ya naam chunein:\n\n${list}`,
+          formatAmbiguousPrompt(resolved.candidates, 'Maaf kijiye, mujhe option samajh nahi aaya. 😊 Batayiye inmein se kaunsa chahiye?'),
           { senderType: 'bot' }
         );
         return { status: 'ambiguous_reprompted' };
@@ -645,11 +645,10 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
           }
         }
       });
-      const list = formatAmbiguousItemList(candidates);
       await sendFn(
         businessId,
         jid,
-        `Aap inmein se kaunsa item order karna chahenge?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya item ka naam likhein.`,
+        formatAmbiguousPrompt(candidates, 'Ji batayiye, inmein se kaunsa item order karun?'),
         { senderType: 'bot' }
       );
       await repo.upsertContact(businessId, jid, { lastAutoReplyAt: new Date().toISOString() });

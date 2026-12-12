@@ -265,6 +265,16 @@ function formatAmbiguousItemList(candidates = []) {
   }).join('\n');
 }
 
+function formatAmbiguousPrompt(candidates = [], header = 'Ji batayiye, inmein se kaunsa chahiye?') {
+  const sliced = (candidates || []).slice(0, 8);
+  const list = formatAmbiguousItemList(sliced);
+  const priced = sliced.filter(hasValidPrice);
+  const samplePrice = priced.length ? priced[priced.length - 1].price : null;
+  const optExample = sliced.length >= 2 ? '*1*, *2*' : '*1*';
+  const rateHint = samplePrice ? `, *${samplePrice} wala*` : '';
+  return `${header}\n\n${list}\n\nAap bas ${optExample}${rateHint} ya item ka naam likh dein. 😊`;
+}
+
 function disambiguateCandidates(candidates = [], rawInput = '') {
   if (!Array.isArray(candidates) || candidates.length <= 1) return null;
   const clean = normalizeText(rawInput);
@@ -487,9 +497,8 @@ function buildProductQueryReply({ intent, subject, usesContextRef, products = []
 
   if (matched.matchType === 'ambiguous') {
     const candidates = matched.candidates.slice(0, 8);
-    const list = formatAmbiguousItemList(candidates);
     return {
-      reply: `Aap inmein se kis item ke baare mein pooch rahe hain?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya exact item ka naam batayein. 😊`,
+      reply: formatAmbiguousPrompt(candidates, 'Ji, inmein se kis item ke baare mein pooch rahe hain?'),
       matchedItem: null,
       intent,
       ambiguous: true,
@@ -789,19 +798,18 @@ function buildAddMorePrompt(items = [], lastAdded = null) {
   const totals = computeOrderTotals(items);
   const lines = [];
   if (lastAdded?.summaryText) {
-    lines.push(`✅ *${lastAdded.summaryText}* aapke order mein add ho gaye hain!`);
+    lines.push(`Ji bilkul! ✅ *${lastAdded.summaryText}* aapke order mein note kar liye hain.`);
   } else if (lastAdded?.name) {
     const qty = lastAdded.quantity || 1;
     const priceBit = lastAdded.lineTotal ? ` (₹${lastAdded.lineTotal})` : '';
-    lines.push(`✅ *${lastAdded.name} x ${qty}*${priceBit} aapke order mein add ho gaya hai!`);
+    lines.push(`Ji bilkul! ✅ *${lastAdded.name} x ${qty}*${priceBit} note kar liya hai.`);
   }
   if (totals.items.length) {
-    lines.push(`🛒 Current Order: ${totals.itemsSummary}${totals.total ? ` (Total: ₹${totals.total})` : ''}`);
+    lines.push(`🛒 Aapka order: ${totals.itemsSummary}${totals.total ? ` (Total: ₹${totals.total})` : ''}`);
   }
   lines.push('');
-  lines.push('Kya aap iske saath aur kuch order karna chahenge?');
-  lines.push('• Aur item add karne ke liye item ka naam likhein (ya *MENU* dekhein)');
-  lines.push('• Aage badhne ke liye *Delivery* ya *Pickup* likhein. 😊');
+  lines.push('Iske saath aur kuch lenge — jaise cold drink ya kuch aur? 😊');
+  lines.push('(Aur chahiye to naam likhein, warna *Final*, *Delivery* ya *Pickup* bol dein.)');
   return lines.join('\n');
 }
 
@@ -816,10 +824,12 @@ function getMissingOrderState(answers = {}) {
 
 function promptForState(state, answers = {}, settings = {}) {
   if (state === RESTAURANT_STATES.CUSTOMER_NAME) {
-    return 'Bilkul! Sabse pehle apna naam batayiye. 😊';
+    return Array.isArray(answers.items) && answers.items.length
+      ? 'Ji bilkul! 😊 Order note karne ke liye apna naam batayiye?'
+      : 'Bilkul! Sabse pehle apna naam batayiye. 😊';
   }
   if (state === RESTAURANT_STATES.MENU_SELECTION) {
-    return 'Aap kya order karna chahenge? Menu dekhne ke liye *MENU* likhein.';
+    return 'Bataiye kya order karna chahenge? Menu dekhne ke liye *MENU* likhein. 😊';
   }
   if (state === RESTAURANT_STATES.QUANTITY) {
     return `Zaroor! Aap kitne *${answers.pendingItem?.name || 'item'}* order karna chahenge?`;
@@ -828,15 +838,15 @@ function promptForState(state, answers = {}, settings = {}) {
     return buildAddMorePrompt(answers.items, answers._lastAdded || null);
   }
   if (state === RESTAURANT_STATES.DELIVERY_ADDRESS) {
-    return 'Apna complete delivery address share kijiye.';
+    return 'Zaroor, home delivery ho jayegi! 🛵 Apna poora delivery address batayiye?';
   }
   if (state === RESTAURANT_STATES.CONTACT_NUMBER) {
     const pickupNote = answers.orderType === 'pickup' && settings?.businessAddress
-      ? `Theek hai! Aapka order Pickup ke liye rahega (Pickup location: ${settings.businessAddress}).\n\n`
+      ? `Ji noted! Aapka order *Pickup* ke liye rahega (Pickup location: ${settings.businessAddress}).\n\n`
       : answers.orderType === 'pickup'
-        ? 'Theek hai! Aapka order Pickup ke liye rahega.\n\n'
+        ? 'Ji noted! Aapka order *Pickup* ke liye rahega.\n\n'
         : '';
-    return `${pickupNote}Apna 10-digit mobile number share kijiye. 😊`;
+    return `${pickupNote}Order update ke liye apna 10-digit mobile number bata dijiye? 😊`;
   }
   if (state === RESTAURANT_STATES.CUSTOMER_CONFIRMATION) {
     return buildOrderSummary(answers);
@@ -1039,18 +1049,16 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
         candidates: candidates.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
       };
       await repo.upsertConversation(businessId, jid, { answers });
-      const list = formatAmbiguousItemList(candidates);
       return {
         handled: true,
-        reply: `Aap inmein se kaunsa item chahenge?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya poora item name likhein.`
+        reply: formatAmbiguousPrompt(candidates, 'Ji batayiye, inmein se kaunsa item chahiye?')
       };
     }
     if (matched.matchType === 'none') {
       if (answers.pendingAmbiguous?.candidates?.length) {
-        const list = formatAmbiguousItemList(answers.pendingAmbiguous.candidates);
         return {
           handled: true,
-          reply: `Kripya inmein se option number (*1*, *2*), rate (*150 wala*), ya item ka naam chunein:\n\n${list}`
+          reply: formatAmbiguousPrompt(answers.pendingAmbiguous.candidates, 'Ji, inmein se kaunsa option chahiye?')
         };
       }
       return {
@@ -1084,9 +1092,15 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
   if (state === RESTAURANT_STATES.QUANTITY) {
     const qty = parseQuantityText(text);
     if (!qty) {
+      if (YES_WORDS.has(normalized) || /^(h+a+n*|hanji|haanji|ji|ji haan|yes+|yeah|yep)$/i.test(normalized)) {
+        return {
+          handled: true,
+          reply: `Ji zaroor! 😊 Batayiye *${answers.pendingItem?.name || 'is item'}* ki kitni quantity chahiye — *1*, *2*, ya zyada?`
+        };
+      }
       return {
         handled: true,
-        reply: `Kripya *${answers.pendingItem?.name || 'item'}* ki sahi quantity batayein (1 se ${MAX_ITEM_QTY} ke beech, jaise 1 ya 2).`
+        reply: `Kripya *${answers.pendingItem?.name || 'item'}* ki sahi quantity batayein (jaise *1*, *2*, ya *3*).`
       };
     }
     const pending = answers.pendingItem;
@@ -1099,7 +1113,7 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
     return advanceOrderState(businessId, jid, answers, settings);
   }
 
-  // STATE: DELIVERY_OR_PICKUP (asks "Iske saath aur kuch?", handles Yes/No/multi-item/ambiguous + Delivery/Pickup!)
+  // STATE: DELIVERY_OR_PICKUP (waiter-style check: handles "Final", "Done", "Bas", "Haan", items, and Delivery/Pickup!)
   if (state === RESTAURANT_STATES.DELIVERY_OR_PICKUP) {
     const mode = parseDeliveryMode(text);
     if (mode) {
@@ -1111,18 +1125,23 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
       return advanceOrderState(businessId, jid, answers, settings);
     }
 
-    // Customer says "Nahi / Bas itna hi / No more" -> move cleanly to Delivery or Pickup choice!
-    if (NO_WORDS.has(normalized) || /^(bas|bas itna hi|itna hi|aur kuch nahi|kuch nahi|nothing|nothing else|no more|thats it|that s it|done)$/i.test(normalized)) {
+    const doneAddingRegex = /^(nahi|na|no|nope|bas|bas itna hi|itna hi|itna hi hai|bas karo|bas itna|final|finalize|ok final|haan final|final hai|ho gaya|hogaya|ho gya|hogya|done|done hai|ok done|ok|okay|theek|thik|theek hai|thik hai|confirm|finish|finished|complete|proceed|next|checkout|order karo|order final|submit|aur kuch nahi|aur nahi|kuch nahi|nothing|nothing else|no more|thats it|that s it)$/i;
+    const addMoreYesRegex = /^(h+a+n*|hanji|haanji|yes+|y|yeah|yep|ji|ji haan|aur|aur kuch|aur add|add more|ek aur|yes add|haan aur|haa aur|kuch aur|kya aur hai|suggestions?|aur dikhao)$/i;
+
+    // Customer says "Final / Done / Bas itna hi / Ho gaya / Nahi" -> move warmly to Delivery or Pickup!
+    if (NO_WORDS.has(normalized) || doneAddingRegex.test(normalized)) {
       delete answers.pendingAmbiguous;
       await repo.upsertConversation(businessId, jid, { answers });
+      const totals = computeOrderTotals(answers.items);
+      const totalBit = totals.total ? `Aapka ₹${totals.total} ka order ready hai. ` : '';
       return {
         handled: true,
-        reply: 'Theek hai! 😊 Ab batayein — aap *Delivery* chahenge ya *Pickup*?'
+        reply: `Bilkul sir/ma'am! 😊 ${totalBit}Batayein, ye *Delivery* karwana hai ya aap khud *Pickup* karenge?`
       };
     }
 
-    // Customer says "Haan / Aur kuch add karna hai / Kya suggest karoge" -> suggest real active items!
-    if (YES_WORDS.has(normalized) || /^(aur|aur kuch|aur add|add more|ek aur|yes add|haan aur|haa aur|kuch aur|kya aur hai|suggestions?)$/i.test(normalized)) {
+    // Customer says "Haan / Aur kuch / Aur add" -> suggest real active items like a waiter!
+    if (addMoreYesRegex.test(normalized)) {
       const suggestions = buildComplementarySuggestions(answers.items, products);
       if (suggestions.length) {
         answers.pendingAmbiguous = {
@@ -1130,10 +1149,9 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
           candidates: suggestions.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
         };
         await repo.upsertConversation(businessId, jid, { answers });
-        const list = formatAmbiguousItemList(suggestions);
         return {
           handled: true,
-          reply: `Bilkul! 😊 Aap iske saath inmein se kuch add kar sakte hain:\n\n${list}\n\nJo add karna ho uska number (*1*, *2*) ya naam likhein, ya poora menu dekhne ke liye *MENU* likhein!`
+          reply: formatAmbiguousPrompt(suggestions, 'Bilkul! 😊 Aap iske saath inmein se kuch try kar sakte hain:')
         };
       }
       delete answers.pendingAmbiguous;
@@ -1141,7 +1159,7 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
       await repo.upsertConversation(businessId, jid, { answers });
       return {
         handled: true,
-        reply: 'Bilkul! 😊 Aur kya add karna chahenge? Item ka naam likhein ya *MENU* dekhein.'
+        reply: 'Bilkul! 😊 Batayiye aur kya add karun? Item ka naam likhein ya *MENU* dekhein.'
       };
     }
 
@@ -1208,22 +1226,23 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
         candidates: candidates.map(c => ({ id: c.id, name: c.name, price: c.price || '', description: c.description || '' }))
       };
       await repo.upsertConversation(businessId, jid, { answers });
-      const list = formatAmbiguousItemList(candidates);
       return {
         handled: true,
-        reply: `Aap inmein se kaunsa item add karna chahenge?\n\n${list}\n\nKripya option number (*1*, *2*), rate (*150 wala*), ya item ka naam likhein.`
+        reply: formatAmbiguousPrompt(candidates, 'Ji batayiye, inmein se kaunsa item add karun?')
       };
     }
     if (matched.matchType === 'unavailable') {
       return {
         handled: true,
-        reply: `Maaf kijiye, *${matched.item.name}* abhi available nahi hai. Kripya *Delivery* ya *Pickup* batayein, ya koi aur available item chunein.`
+        reply: `Maaf kijiye, *${matched.item.name}* abhi available nahi hai. Kripya koi aur item chunein, ya *Final*, *Delivery* / *Pickup* likhein.`
       };
     }
 
+    const totals = computeOrderTotals(answers.items);
+    const totalHint = totals.total ? `₹${totals.total} ka ` : '';
     return {
       handled: true,
-      reply: 'Kripya batayein: aur item add karna ho to naam likhein (ya *MENU* dekhein), warna aage badhne ke liye *Delivery* ya *Pickup* chunein. 😊'
+      reply: `Ji batayiye, kuch aur add karna ho to item ka naam likhein — warna ${totalHint}order aage badhane ke liye *Final*, *Delivery* ya *Pickup* bol dein. 😊`
     };
   }
 
@@ -1418,6 +1437,7 @@ module.exports = {
   smartMatchMenuProduct,
   matchMenuProduct,
   formatAmbiguousItemList,
+  formatAmbiguousPrompt,
   resolveAmbiguousChoice,
   addOrIncrementCartItem,
   extractInlineQtyAndItem,

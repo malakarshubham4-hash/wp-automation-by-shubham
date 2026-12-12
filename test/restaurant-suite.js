@@ -340,7 +340,7 @@ async function run() {
     r = await sendWa(c3, '150 wala');
     assert(r.includes('kitne') && r.includes('VEG THALI'));
     r = await sendWa(c3, '1');
-    assert(r.includes('VEG THALI x 1') && r.includes('iske saath aur kuch'), `Expected add-more prompt, got: ${r}`);
+    assert(r.includes('VEG THALI x 1') && r.toLowerCase().includes('iske saath aur kuch'), `Expected add-more prompt, got: ${r}`);
 
     // Customer says "Haan" -> suggests Beverages/real menu items!
     r = await sendWa(c3, 'Haan');
@@ -350,16 +350,27 @@ async function run() {
     r = await sendWa(c3, '1');
     assert(r.includes('Lassi') && r.includes('kitne'), `Got: ${r}`);
     r = await sendWa(c3, '2');
-    assert(r.includes('Total: ₹250') && r.includes('iske saath aur kuch'), `Got: ${r}`);
+    assert(r.includes('Total: ₹250') && r.toLowerCase().includes('iske saath aur kuch'), `Got: ${r}`);
 
-    // Customer says "Bas itna hi" -> prompts cleanly for Delivery or Pickup
-    r = await sendWa(c3, 'Bas itna hi');
-    assert(r.includes('Delivery') && r.includes('Pickup'));
+    // Customer says "Final" / "Ho gaya" / "Bas itna hi" -> prompts warmly for Delivery or Pickup!
+    r = await sendWa(c3, 'Final');
+    assert(r.includes('order ready hai') && r.includes('Delivery') && r.includes('Pickup'), `Got: ${r}`);
+
+    // Test "Haa" during QUANTITY prompt + "Ho gaya" -> warm waiter phrasing + Delivery
+    const c3b = '919800550003@s.whatsapp.net';
+    r = await sendWa(c3b, 'Lassi');
+    assert(r.includes('Lassi') && r.includes('kitne'));
+    r = await sendWa(c3b, 'Haa');
+    assert(r.includes('kitni quantity chahiye'), `Expected polite qty clarify for Haa, got: ${r}`);
+    r = await sendWa(c3b, '1');
+    assert(r.includes('Lassi x 1') && r.includes('aur kuch'));
+    r = await sendWa(c3b, 'Ho gaya');
+    assert(r.includes('Delivery') && r.includes('Pickup'), `Expected Ho gaya -> Delivery/Pickup, got: ${r}`);
 
     // Separate customer sends compound multi-item phrase directly: "1 Paneer Pizza ke saath 2 Lassi"
     const c4 = '919800550002@s.whatsapp.net';
     r = await sendWa(c4, '1 Paneer Pizza ke saath 2 Lassi');
-    assert(r.includes('Paneer Pizza x 1, Lassi x 2') && r.includes('Total: ₹280') && r.includes('iske saath aur kuch'), `Got: ${r}`);
+    assert(r.includes('Paneer Pizza x 1, Lassi x 2') && r.includes('Total: ₹280') && r.toLowerCase().includes('iske saath aur kuch'), `Got: ${r}`);
   });
 
   server.close();
