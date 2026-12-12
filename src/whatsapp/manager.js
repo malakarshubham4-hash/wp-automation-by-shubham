@@ -63,6 +63,24 @@ class WhatsAppManager {
     return this.tenants.get(businessId);
   }
 
+  makeBaileysLogger(businessId, stateObj) {
+    const level = process.env.LOG_LEVEL || 'warn';
+    const mgr = this;
+    const stream = {
+      write(chunk) {
+        try {
+          const line = JSON.parse(String(chunk));
+          const msg = line.msg || line.err?.message || '';
+          if (!msg || /Closing open session/i.test(msg)) return;
+          const lvl = (line.level >= 50) ? 'error' : 'warn';
+          mgr.appendHealthLog(stateObj, lvl, `Baileys: ${String(msg).slice(0, 180)}`);
+          console.warn(`[WA:${businessId}:${lvl}]`, msg);
+        } catch (_) {}
+      }
+    };
+    return P({ level }, stream);
+  }
+
   appendHealthLog(state, level, message) {
     state.healthLogs = [
       { ts: nowISO(), level, message },
@@ -160,14 +178,32 @@ class WhatsAppManager {
         await this.persistSessionState(businessId);
 
         const { state, saveCreds } = await useMultiFileAuthState(authDir);
-        const { version } = await fetchLatestBaileysVersion();
+        const verRes = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
 
         const sock = makeWASocket({
-          version,
+          ...(verRes?.version ? { version: verRes.version } : {}),
           auth: state,
           printQRInTerminal: false,
+          syncFullHistory: false,
+          markOnlineOnConnect: true,
+          connectTimeoutMs: 60000,
+          defaultQueryTimeoutMs: 60000,
+          keepAliveIntervalMs: 25000,
           browser: [env.APP_NAME, 'Chrome', '2.0.0'],
-          logger: P({ level: process.env.LOG_LEVEL || 'silent' })
+          logger: this.makeBaileysLogger(businessId, s),
+          getMessage: async key => {
+            try {
+              if (!key?.id) return undefined;
+              const r = await db.query(
+                'SELECT text FROM messages WHERE business_id = $1 AND external_id = $2 LIMIT 1',
+                [businessId, key.id]
+              );
+              const txt = r.rows[0]?.text;
+              return txt ? { conversation: txt } : undefined;
+            } catch (_) {
+              return undefined;
+            }
+          }
         });
         s.sock = sock;
 
@@ -195,6 +231,19 @@ class WhatsAppManager {
             s.lastConnectedAt = nowISO();
             s.phoneNumber = cleanPhone(sock.user?.id || '');
             this.appendHealthLog(s, 'info', `Connected as ${s.phoneNumber || 'WhatsApp'}`);
+
+            // Warn if another active tenant on this server uses the exact same phone number
+            if (s.phoneNumber) {
+              for (const [otherBizId, otherState] of this.tenants.entries()) {
+                if (otherBizId !== businessId && otherState.connection === 'open' && otherState.phoneNumber === s.phoneNumber) {
+                  this.appendHealthLog(
+                    s,
+                    'warn',
+                    `Same WhatsApp number ${s.phoneNumber} is also linked to another business (${otherBizId}); incoming messages will hit both bots.`
+                  );
+                }
+              }
+            }
             await this.persistSessionState(businessId);
           }
 
@@ -226,10 +275,10 @@ class WhatsAppManager {
           }
         });
 
-        sock.ev.on('messages.upsert', async ({ messages }) => {
+        sock.ev.on('messages.upsert', async ({ messages, type }) => {
           if (s.sock !== sock) return;
           for (const m of messages || []) {
-            await this.handleRawUpsertMessage(businessId, m).catch(err => {
+            await this.handleRawUpsertMessage(businessId, m, { upsertType: type || 'notify' }).catch(err => {
               s.lastError = err.message;
               this.appendHealthLog(s, 'error', 'Inbound processing error: ' + err.message);
             });
@@ -248,20 +297,31 @@ class WhatsAppManager {
   /**
    * Processes a Baileys message object (also directly testable without live WA socket).
    */
-  async handleRawUpsertMessage(businessId, m) {
+  async handleRawUpsertMessage(businessId, m, meta = {}) {
     const remoteJid = m?.key?.remoteJid;
     // STRICT GROUP / STATUS / NEWSLETTER / BROADCAST BLOCKING
     if (!remoteJid || shouldIgnoreJid(remoteJid)) {
       return { ignored: true, reason: 'ignored_jid' };
     }
 
+    const upsertType = meta?.upsertType || 'notify';
+    const s = this.getTenantState(businessId);
+
     const text = extractMessageText(m);
     if (!text) {
       return { ignored: true, reason: 'empty_text' };
     }
 
+    // Only process live incoming 'notify' messages; skip Baileys offline history sync ('append')
+    if (upsertType !== 'notify') {
+      this.appendHealthLog(s, 'info', `Skipped ${upsertType} sync message from ${remoteJid}`);
+      return { ignored: true, reason: 'history_sync' };
+    }
+
     const fromMe = !!m.key?.fromMe;
     const externalId = m.key?.id || null;
+    const altPhone = m?.key?.remoteJidAlt ? cleanPhone(m.key.remoteJidAlt) : '';
+    const resolvedPhone = cleanPhone(remoteJid) || altPhone;
 
     if (externalId && queue.isDuplicateInMemory(businessId, externalId)) {
       return { ignored: true, reason: 'duplicate_memory' };
@@ -271,7 +331,7 @@ class WhatsAppManager {
     const msgInsert = await repo.recordMessage(businessId, {
       externalId,
       jid: remoteJid,
-      phone: cleanPhone(remoteJid),
+      phone: resolvedPhone,
       fromMe,
       direction: fromMe ? 'outbound' : 'inbound',
       senderType: fromMe ? 'staff' : 'customer',
@@ -292,6 +352,7 @@ class WhatsAppManager {
     const preferredLanguage = detectedLanguage || existingContact?.preferred_language || defaultLang;
 
     const contact = await repo.upsertContact(businessId, remoteJid, {
+      phone: resolvedPhone,
       lastMessage: text,
       lastDirection: fromMe ? 'outbound' : 'inbound',
       lastInboundAt: fromMe ? existingContact?.last_inbound_at : nowISO(),
@@ -304,6 +365,7 @@ class WhatsAppManager {
     });
 
     if (fromMe) {
+      this.appendHealthLog(s, 'info', `Skipped auto-reply for outgoing/self message (fromMe=true) to ${remoteJid}`);
       return { ignored: false, outboundLogged: true };
     }
 
