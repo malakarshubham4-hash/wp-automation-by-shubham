@@ -482,6 +482,34 @@ const MIGRATIONS = [
       ALTER TABLE products ADD COLUMN IF NOT EXISTS stock_qty INTEGER;
       ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE;
     `
+  },
+  {
+    id: '006_google_and_otp_auth',
+    sql: `
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT '';
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_users_google_sub
+        ON users(google_sub)
+        WHERE google_sub IS NOT NULL AND google_sub <> '';
+      CREATE INDEX IF NOT EXISTS idx_users_phone
+        ON users(phone)
+        WHERE phone <> '';
+
+      CREATE TABLE IF NOT EXISTS login_otps (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL DEFAULT 'whatsapp',
+        target TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at TIMESTAMPTZ,
+        ip_address TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_login_otps_lookup ON login_otps(user_id, created_at DESC);
+    `
   }
 ];
 

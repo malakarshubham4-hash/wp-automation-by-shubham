@@ -222,16 +222,197 @@ function closeModal() {
 }
 
 // === AUTH ===
+state.authProviders = { googleEnabled: false, googleClientId: '', googleOAuthRedirectEnabled: false };
+state.googleSignupTicket = '';
+
 function toggleAuthMode(mode) {
   document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
+  document.getElementById('otpForm')?.classList.toggle('hidden', mode !== 'otp');
+  document.getElementById('googleSignupForm')?.classList.toggle('hidden', mode !== 'google-signup');
   document.getElementById('registerForm').classList.toggle('hidden', mode !== 'register');
   document.getElementById('apiKeyForm').classList.toggle('hidden', mode !== 'apikey');
   document.getElementById('resetTokenForm').classList.toggle('hidden', mode !== 'reset');
   document.getElementById('tabLoginBtn').className = 'small ' + (mode === 'login' ? '' : 'secondary');
+  if (document.getElementById('tabOtpBtn')) document.getElementById('tabOtpBtn').className = 'small ' + (mode === 'otp' ? '' : 'secondary');
   document.getElementById('tabRegisterBtn').className = 'small ' + (mode === 'register' ? '' : 'secondary');
   document.getElementById('tabKeyBtn').className = 'small ' + (mode === 'apikey' ? '' : 'secondary');
   document.getElementById('tabResetBtn').className = 'small ' + (mode === 'reset' ? '' : 'secondary');
   document.getElementById('authError').textContent = '';
+}
+
+async function initAuthProviders() {
+  try {
+    const p = await fetch('/api/auth/providers').then(r => r.json());
+    if (!p?.ok) return;
+    state.authProviders = p;
+    const label = document.getElementById('googleBtnLabel');
+    const hint = document.getElementById('googleSetupHint');
+    if (p.googleEnabled && p.googleClientId) {
+      if (label) label.textContent = 'Continue with Google';
+      if (hint) hint.classList.add('hidden');
+      loadGoogleIdentityScript(p.googleClientId);
+    } else {
+      if (label) label.textContent = 'Connect Google Account (Configure Client ID)';
+    }
+  } catch (_) {}
+}
+
+function loadGoogleIdentityScript(clientId) {
+  if (!clientId || window.google?.accounts?.id) {
+    if (window.google?.accounts?.id && clientId) renderGoogleGisButton(clientId);
+    return;
+  }
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.async = true;
+  s.defer = true;
+  s.onload = () => renderGoogleGisButton(clientId);
+  document.head.appendChild(s);
+}
+
+function renderGoogleGisButton(clientId) {
+  const container = document.getElementById('googleGisBtnContainer');
+  if (!container || !window.google?.accounts?.id) return;
+  try {
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: handleGoogleCredentialCallback
+    });
+    container.innerHTML = '';
+    window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+    document.getElementById('googleConnectBtn')?.classList.add('hidden');
+  } catch (_) {}
+}
+
+async function handleGoogleCredentialCallback(response) {
+  try {
+    if (!response?.credential) throw new Error('No credential received from Google');
+    const r = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ credential: response.credential })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Google Sign-In failed');
+    if (d.needsBusinessSetup && d.signupTicket) {
+      state.googleSignupTicket = d.signupTicket;
+      document.getElementById('gSignupEmail').textContent = d.profile?.email || '';
+      toggleAuthMode('google-signup');
+      return;
+    }
+    state.token = d.token;
+    state.apiKey = '';
+    localStorage.setItem('bm_token', d.token);
+    localStorage.removeItem('bm_api_key');
+    await bootAuthenticatedApp();
+  } catch (err) {
+    document.getElementById('authError').textContent = err.message;
+  }
+}
+
+function startGoogleLogin() {
+  const p = state.authProviders || {};
+  const hint = document.getElementById('googleSetupHint');
+  if (p.googleOAuthRedirectEnabled) {
+    window.location.href = '/api/auth/google/start';
+    return;
+  }
+  if (p.googleEnabled && p.googleClientId && window.google?.accounts?.id) {
+    window.google.accounts.id.prompt();
+    return;
+  }
+  if (hint) {
+    hint.textContent = p.googleEnabled
+      ? 'Google popup blocked or Client Secret needed for redirect — check browser popup permissions or configure GOOGLE_CLIENT_SECRET.'
+      : 'Google Sign-In setup pending: Super Admin System Settings ya .env mein GOOGLE_CLIENT_ID add karein (Redirect URI: ' + window.location.origin + '/api/auth/google/callback).';
+    hint.classList.remove('hidden');
+  }
+}
+
+async function handleGoogleSignupComplete(e) {
+  e.preventDefault();
+  try {
+    const r = await fetch('/api/auth/google/complete-signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        signupTicket: state.googleSignupTicket,
+        businessName: document.getElementById('gBizName').value.trim(),
+        businessType: document.getElementById('gBizType').value,
+        phone: document.getElementById('gPhone').value.trim()
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Google registration failed');
+    state.token = d.token;
+    state.googleSignupTicket = '';
+    localStorage.setItem('bm_token', d.token);
+    await bootAuthenticatedApp();
+  } catch (err) {
+    document.getElementById('authError').textContent = err.message;
+  }
+}
+
+async function handleOtpRequest() {
+  const errEl = document.getElementById('authError');
+  const banner = document.getElementById('otpStatusBanner');
+  errEl.textContent = '';
+  try {
+    const identifier = document.getElementById('otpIdentifier').value.trim();
+    const channel = document.getElementById('otpChannel').value;
+    if (!identifier) throw new Error('Mobile number, Email, or Login ID enter karein');
+
+    const r = await fetch('/api/auth/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier, channel })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not send OTP');
+
+    document.getElementById('otpCodeGroup').classList.remove('hidden');
+    if (banner) {
+      banner.classList.remove('hidden');
+      const channelLabel = d.deliveryMethod === 'whatsapp'
+        ? `WhatsApp par OTP bhej diya gaya hai (${d.maskedTarget})`
+        : `OTP generated for ${d.maskedTarget}`;
+      banner.innerHTML = `${esc(channelLabel)} · Valid ${d.expiresInMinutes || 10} mins` +
+        (d.devOtp ? `<div class="otp-dev-badge">Local Dev Preview OTP: ${esc(d.devOtp)}</div>` : '');
+    }
+    document.getElementById('otpCodeInput')?.focus();
+  } catch (err) {
+    errEl.textContent = err.message;
+  }
+}
+
+async function handleOtpVerify(e) {
+  e.preventDefault();
+  try {
+    const identifier = document.getElementById('otpIdentifier').value.trim();
+    const otp = document.getElementById('otpCodeInput').value.trim();
+    const mfaCode = document.getElementById('otpMfaCode')?.value?.trim() || '';
+    const r = await fetch('/api/auth/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier, otp, ...(mfaCode ? { mfaCode } : {}) })
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      if (d.mfaRequired) {
+        document.getElementById('otpMfaGroup')?.classList.remove('hidden');
+        document.getElementById('otpMfaCode')?.focus();
+      }
+      throw new Error(d.error || 'OTP verification failed');
+    }
+    state.token = d.token;
+    state.apiKey = '';
+    localStorage.setItem('bm_token', d.token);
+    localStorage.removeItem('bm_api_key');
+    document.getElementById('otpMfaGroup')?.classList.add('hidden');
+    await bootAuthenticatedApp();
+  } catch (err) {
+    document.getElementById('authError').textContent = err.message;
+  }
 }
 
 async function handleLogin(e) {
@@ -273,6 +454,7 @@ async function handleRegister(e) {
       businessType: document.getElementById('regBizType').value,
       name: document.getElementById('regName').value.trim(),
       email: document.getElementById('regEmail').value.trim(),
+      phone: document.getElementById('regPhone')?.value?.trim() || '',
       loginId: document.getElementById('regLoginId')?.value?.trim() || '',
       password: document.getElementById('regPassword').value
     };
@@ -1541,6 +1723,11 @@ async function loadSaSettings() {
   state.saCustomCategories = Array.isArray(cfg.customCategories) ? [...cfg.customCategories] : [];
   document.getElementById('saCfgSelfSignup').checked = cfg.allowSelfSignup !== false;
   document.getElementById('saCfgDefaultPlan').value = cfg.defaultPlan || 'starter';
+  if (document.getElementById('saCfgGoogleClientId')) {
+    document.getElementById('saCfgGoogleClientId').value = cfg.googleClientId || '';
+  }
+  const redirPrev = document.getElementById('saGoogleRedirectPreview');
+  if (redirPrev) redirPrev.textContent = window.location.origin + '/api/auth/google/callback';
   renderSaCustomCategories();
   await renderAccountSecurityBox('saSecurityBox');
 }
@@ -1573,6 +1760,7 @@ async function saSavePlatformConfig() {
     body: JSON.stringify({
       allowSelfSignup: document.getElementById('saCfgSelfSignup').checked,
       defaultPlan: document.getElementById('saCfgDefaultPlan').value,
+      googleClientId: document.getElementById('saCfgGoogleClientId')?.value?.trim() || '',
       customCategories: state.saCustomCategories || []
     })
   });
@@ -1615,7 +1803,20 @@ async function renderAccountSecurityBox(targetId) {
   if (!box) return;
   const sRes = await api('/api/auth/sessions').catch(() => ({ sessions: [] }));
   const mfaOn = !!state.user?.mfaEnabled;
+  const gLinked = !!state.user?.googleLinked;
   box.innerHTML = `
+    <div class="item">
+      <strong>Profile &amp; WhatsApp OTP Number</strong>
+      <label>Full Name</label><input id="${targetId}_profName" value="${esc(state.user?.name || '')}" />
+      <label>Mobile Number (for WhatsApp OTP Login)</label><input id="${targetId}_profPhone" value="${esc(state.user?.phone || '')}" placeholder="e.g. 919876543210" />
+      <button class="small" type="button" onclick="saveOwnProfile('${targetId}')">Save Profile &amp; OTP Number</button>
+    </div>
+    <div class="item">
+      <div class="item-head">
+        <div><strong>Google Sign-In Connection</strong><div class="muted">Status: ${gLinked ? 'Connected to Google' : 'Not Connected'}</div></div>
+        ${gLinked ? `<button class="small danger" type="button" onclick="unlinkOwnGoogle('${targetId}')">Disconnect Google</button>` : `<span class="pill">${state.authProviders?.googleEnabled ? 'Ready on Sign-In' : 'Set GOOGLE_CLIENT_ID to enable'}</span>`}
+      </div>
+    </div>
     <div class="item">
       <strong>Change Account Password</strong>
       <label>Current Password</label><input id="${targetId}_curPw" type="password" />
@@ -1637,6 +1838,33 @@ async function renderAccountSecurityBox(targetId) {
       </div>
     </div>
   `;
+}
+
+async function saveOwnProfile(prefix) {
+  try {
+    const name = document.getElementById(`${prefix}_profName`)?.value?.trim() || '';
+    const phone = document.getElementById(`${prefix}_profPhone`)?.value?.trim() || '';
+    const r = await api('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify({ name, phone })
+    });
+    if (state.user) {
+      state.user.name = r.name;
+      state.user.phone = r.phone;
+    }
+    const nameEl = document.getElementById('userSummaryName');
+    if (nameEl) nameEl.textContent = r.name || state.user?.email || '-';
+    toast('Profile & OTP mobile number updated');
+  } catch (err) { toast(err.message, true); }
+}
+
+async function unlinkOwnGoogle(prefix) {
+  try {
+    await api('/api/auth/google/unlink', { method: 'POST', body: '{}' });
+    if (state.user) state.user.googleLinked = false;
+    await renderAccountSecurityBox(prefix);
+    toast('Google account disconnected');
+  } catch (err) { toast(err.message, true); }
 }
 
 async function changeOwnPassword(prefix) {
@@ -2887,7 +3115,23 @@ if (window.matchMedia) {
 }
 
 (async () => {
-  if (state.token || state.apiKey) {
+  await initAuthProviders();
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get('auth_error')) {
+    document.getElementById('authError').textContent = qs.get('auth_error');
+    window.history.replaceState({}, '', '/');
+  } else if (qs.get('google_signup') === '1') {
+    try {
+      const pend = await fetch('/api/auth/google/pending-signup').then(r => r.json());
+      if (pend.ok && pend.signupTicket) {
+        state.googleSignupTicket = pend.signupTicket;
+        document.getElementById('gSignupEmail').textContent = pend.profile?.email || '';
+        toggleAuthMode('google-signup');
+      }
+    } catch (_) {}
+    window.history.replaceState({}, '', '/');
+  } else if (qs.get('auth') === 'google_ok' || state.token || state.apiKey) {
+    if (qs.get('auth') === 'google_ok') window.history.replaceState({}, '', '/');
     try { await bootAuthenticatedApp(); } catch (_) { logoutAuth(); }
   }
 })();

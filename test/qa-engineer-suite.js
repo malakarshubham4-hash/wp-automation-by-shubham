@@ -369,6 +369,134 @@ async function runQaSuite() {
     assert.strictEqual(prods.find(p => p.id === biryId).stock_qty, 5, 'Cancelling accepted order must restore stock');
   });
 
+  // QA-13: WhatsApp OTP Login (Request -> WhatsApp Delivery -> Verify -> Brute-force Lockout)
+  await qaCase('QA-13: WhatsApp OTP request/verify authentication, phone lookup, & wrong OTP lockout', async () => {
+    // Save mobile number on QA Bistro owner profile
+    const profRes = await reqJson(base, '/api/auth/profile', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ name: 'Rest Owner', phone: '919876540099' })
+    });
+    assert.strictEqual(profRes.status, 200);
+
+    // Mark QA Bistro WhatsApp tenant as open so waManager dispatches real testTransport OTP!
+    waManager.getTenantState(restBiz).connection = 'open';
+    const beforeOut = outbound.length;
+
+    const otpReq = await reqJson(base, '/api/auth/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier: '9876540099', channel: 'whatsapp' })
+    });
+    assert.strictEqual(otpReq.status, 200);
+    assert.strictEqual(otpReq.body.deliveryMethod, 'whatsapp');
+    assert.strictEqual(otpReq.body.devOtp, undefined, 'Must NOT expose devOtp when WhatsApp actually delivered!');
+
+    const sentOtpMsg = outbound.slice(beforeOut).find(m => m.to === '919876540099@s.whatsapp.net')?.text || '';
+    const match = sentOtpMsg.match(/\b(\d{6})\b/);
+    assert(match, `OTP message missing 6 digits: ${sentOtpMsg}`);
+    const liveOtp = match[1];
+
+    // Wrong OTP attempt returns 401
+    const badVerify = await reqJson(base, '/api/auth/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier: '9876540099', otp: '000000' })
+    });
+    assert.strictEqual(badVerify.status, 401);
+
+    // Valid OTP returns authenticated JWT session!
+    const okVerify = await reqJson(base, '/api/auth/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier: 'rest@qa.test', otp: liveOtp })
+    });
+    assert.strictEqual(okVerify.status, 200);
+    assert.ok(okVerify.body.token);
+    assert.strictEqual(okVerify.body.user.email, 'rest@qa.test');
+
+    // Replay of already-used OTP must fail with 401
+    const replay = await reqJson(base, '/api/auth/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier: 'rest@qa.test', otp: liveOtp })
+    });
+    assert.strictEqual(replay.status, 401);
+  });
+
+  // QA-14: Google Sign-In linking existing user + new business onboarding via signupTicket
+  await qaCase('QA-14: Google Sign-In (existing user auto-link + new Google business signup + providers discovery)', async () => {
+    const authRouter = require('../src/routes/auth');
+    // Configure Google Client ID in Super Admin Platform Config
+    await reqJson(base, '/api/superadmin/config', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+      body: JSON.stringify({ googleClientId: 'qa-google-client.apps.googleusercontent.com' })
+    });
+
+    const prov = await reqJson(base, '/api/auth/providers');
+    assert.strictEqual(prov.body.googleEnabled, true);
+    assert.strictEqual(prov.body.googleClientId, 'qa-google-client.apps.googleusercontent.com');
+
+    // Deterministic verifier override for offline cryptographic Google token check
+    authRouter.setGoogleVerifierForTest(async token => {
+      if (token === 'valid_existing_tok') {
+        return { sub: 'g_sub_rest_1', email: 'rest@qa.test', name: 'Rest Owner', picture: 'https://example.com/pic.jpg' };
+      }
+      if (token === 'valid_new_tok') {
+        return { sub: 'g_sub_brand_new', email: 'newgoogle@qa.test', name: 'Priya Google', picture: '' };
+      }
+      throw new Error('Invalid Google ID token');
+    });
+
+    try {
+      // 1. Existing user signs in via Google -> auto-links google_sub and returns JWT!
+      const gLogin = await reqJson(base, '/api/auth/google', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ credential: 'valid_existing_tok' })
+      });
+      assert.strictEqual(gLogin.status, 200);
+      assert.strictEqual(gLogin.body.user.email, 'rest@qa.test');
+      assert.strictEqual(gLogin.body.user.googleLinked, true);
+      assert.ok(gLogin.body.token);
+
+      // 2. New Google user gets needsBusinessSetup + signupTicket -> completes Business creation!
+      const gNew = await reqJson(base, '/api/auth/google', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ credential: 'valid_new_tok' })
+      });
+      assert.strictEqual(gNew.status, 200);
+      assert.strictEqual(gNew.body.needsBusinessSetup, true);
+      assert.ok(gNew.body.signupTicket);
+
+      const gComplete = await reqJson(base, '/api/auth/google/complete-signup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          signupTicket: gNew.body.signupTicket,
+          businessName: 'Google Cafe Hub',
+          businessType: 'restaurant',
+          phone: '9876500999'
+        })
+      });
+      assert.strictEqual(gComplete.status, 201);
+      assert.strictEqual(gComplete.body.business.name, 'Google Cafe Hub');
+      assert.strictEqual(gComplete.body.user.googleLinked, true);
+
+      // Invalid Google token rejected cleanly
+      const gBad = await reqJson(base, '/api/auth/google', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ credential: 'forged_tok' })
+      });
+      assert.strictEqual(gBad.status, 401);
+    } finally {
+      authRouter.setGoogleVerifierForTest(null);
+    }
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });

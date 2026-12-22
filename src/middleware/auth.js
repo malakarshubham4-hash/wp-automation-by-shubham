@@ -86,8 +86,8 @@ async function requireAuth(req, res, next) {
       }
 
       const userRes = await db.query(
-        `SELECT id, business_id, email, login_id, name, role_key, active,
-                token_version, mfa_enabled, must_reset_password, deleted_at
+        `SELECT id, business_id, email, login_id, name, phone, google_sub, avatar_url,
+                role_key, active, token_version, mfa_enabled, must_reset_password, deleted_at
          FROM users WHERE id = $1`,
         [decoded.sub]
       );
@@ -131,6 +131,9 @@ async function requireAuth(req, res, next) {
         email: user.email,
         loginId: user.login_id || '',
         name: user.name,
+        phone: user.phone || '',
+        googleLinked: !!user.google_sub,
+        avatarUrl: user.avatar_url || '',
         role: user.role_key,
         businessId: user.business_id,
         jti: decoded.jti || null,
@@ -247,6 +250,7 @@ module.exports = {
   roleRank,
   normalizeRole,
   hashApiKey,
+  parseCookies,
   signToken,
   requireAuth,
   requireRole,

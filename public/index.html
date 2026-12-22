@@ -31,6 +31,7 @@
 
       <div class="btn-row" style="justify-content:center;margin-bottom:14px">
         <button id="tabLoginBtn" class="small" type="button" onclick="toggleAuthMode('login')">Sign In</button>
+        <button id="tabOtpBtn" class="small secondary" type="button" onclick="toggleAuthMode('otp')">OTP Login</button>
         <button id="tabRegisterBtn" class="small secondary" type="button" onclick="toggleAuthMode('register')">Create Business</button>
         <button id="tabKeyBtn" class="small secondary" type="button" onclick="toggleAuthMode('apikey')">API Key</button>
         <button id="tabResetBtn" class="small secondary" type="button" onclick="toggleAuthMode('reset')">Reset Password</button>
@@ -46,6 +47,59 @@
           <input id="loginMfaCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
         </div>
         <button type="submit" style="width:100%">Sign In to Workspace</button>
+        <div class="auth-divider"><span>OR CONTINUE WITH</span></div>
+        <div id="googleGisBtnContainer" style="display:flex;justify-content:center;margin-bottom:8px"></div>
+        <button id="googleConnectBtn" type="button" class="google-auth-btn" onclick="startGoogleLogin()">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4c-7.7 0-14.3 4.3-17.7 10.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C41 35.4 44 30.2 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+          <span id="googleBtnLabel">Continue with Google</span>
+        </button>
+        <div id="googleSetupHint" class="muted hidden" style="margin-top:8px;font-size:11px;text-align:center;color:#d6d0c0"></div>
+      </form>
+
+      <form id="otpForm" class="hidden" onsubmit="handleOtpVerify(event)">
+        <label for="otpIdentifier">Mobile Number, Work Email, or Login ID</label>
+        <input id="otpIdentifier" type="text" placeholder="e.g. 9876543210 or owner@business.com" required />
+        <label for="otpChannel">OTP Delivery Channel</label>
+        <select id="otpChannel">
+          <option value="whatsapp">WhatsApp OTP (Recommended)</option>
+          <option value="email">Email OTP</option>
+        </select>
+        <button id="sendOtpBtn" type="button" class="outline" style="width:100%;margin-bottom:10px" onclick="handleOtpRequest()">Send 6-Digit OTP</button>
+        <div id="otpStatusBanner" class="otp-status-banner hidden"></div>
+        <div id="otpCodeGroup" class="hidden" style="margin-top:10px">
+          <label for="otpCodeInput">Enter 6-Digit OTP</label>
+          <input id="otpCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+          <div id="otpMfaGroup" class="hidden">
+            <label for="otpMfaCode">Authenticator MFA Code</label>
+            <input id="otpMfaCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+          </div>
+          <button type="submit" style="width:100%">Verify OTP &amp; Sign In</button>
+        </div>
+      </form>
+
+      <form id="googleSignupForm" class="hidden" onsubmit="handleGoogleSignupComplete(event)">
+        <div class="otp-status-banner" style="margin-bottom:12px">
+          Google verified: <strong id="gSignupEmail">-</strong>
+        </div>
+        <label for="gBizName">Business Name</label>
+        <input id="gBizName" placeholder="e.g. Shivam Restaurant" required />
+        <label for="gBizType">Business Category</label>
+        <select id="gBizType">
+          <option value="doctor">Dental Clinic</option>
+          <option value="medical_clinic">Medical Clinic</option>
+          <option value="restaurant">Restaurant / Cafe</option>
+          <option value="salon">Salon / Spa</option>
+          <option value="realestate">Real Estate</option>
+          <option value="tutor">Coaching / Education</option>
+          <option value="ecommerce">E-commerce Store</option>
+          <option value="freelancer">Other Services</option>
+        </select>
+        <label for="gPhone">Mobile Number (optional — enables WhatsApp OTP)</label>
+        <input id="gPhone" placeholder="e.g. 9876543210" />
+        <div class="btn-row">
+          <button type="submit" style="flex:1">Complete Google Setup</button>
+          <button type="button" class="secondary" onclick="toggleAuthMode('login')">Back</button>
+        </div>
       </form>
 
       <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
@@ -66,6 +120,8 @@
         <input id="regName" placeholder="Owner / Admin Name" required />
         <label for="regEmail">Work Email</label>
         <input id="regEmail" type="email" placeholder="owner@clinic.com" required />
+        <label for="regPhone">Mobile Number (optional — for WhatsApp OTP)</label>
+        <input id="regPhone" type="text" placeholder="e.g. 9876543210" />
         <label for="regLoginId">Preferred Login ID (optional)</label>
         <input id="regLoginId" placeholder="e.g. royal_dental_admin" />
         <label for="regPassword">Password (min 8 chars)</label>
@@ -466,6 +522,9 @@
               <label><input id="saCfgSelfSignup" type="checkbox" /> Allow public business self-registration</label>
               <label>Default Subscription Plan</label>
               <select id="saCfgDefaultPlan"><option value="starter">Starter</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option></select>
+              <label>Google Sign-In Client ID (Optional OAuth Client ID)</label>
+              <input id="saCfgGoogleClientId" placeholder="xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com" />
+              <div class="muted" style="font-size:11px;margin:-4px 0 10px">OAuth Redirect URI: <code id="saGoogleRedirectPreview">/api/auth/google/callback</code></div>
               <label>Add Configurable Business Category</label>
               <div class="btn-row" style="margin-bottom:10px">
                 <input id="saNewCatKey" placeholder="key (e.g. gym)" style="flex:1 1 130px;margin:0" />
