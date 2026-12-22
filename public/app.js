@@ -2220,34 +2220,118 @@ async function saveOrderNote(id) {
 }
 
 // === PRODUCTS & PDF MENU EXTRACTION ===
+state.productsList = [];
+
+function stockBadgeHtml(p) {
+  const raw = p?.stock_qty;
+  if (raw === null || raw === undefined || raw === '') {
+    return '<span class="pill">Stock: Unlimited</span>';
+  }
+  const n = Number(raw);
+  if (n <= 0) return '<span class="pill bad">Out of Stock (0)</span>';
+  if (n <= 5) return `<span class="pill qr">Low Stock: ${n}</span>`;
+  return `<span class="pill ok">In Stock: ${n}</span>`;
+}
+
 async function loadProductsAndExtractions() {
   const [pRes, eRes] = await Promise.all([api('/api/products'), api('/api/menu/pdf-extractions')]);
-  document.getElementById('productsList').innerHTML = (pRes.products || []).map(p => `
-    <div class="item">
-      <div class="item-head">
-        <div>
-          <strong>${esc(p.name)}</strong>
-          ${p.price ? `<span class="pill">₹${esc(p.price)}</span>` : ''}
-          ${p.category ? `<span class="pill blue">${esc(p.category)}</span>` : ''}
-          ${p.veg_type && p.veg_type !== 'unknown' ? `<span class="pill ${p.veg_type === 'veg' ? 'ok' : 'bad'}">${esc(p.veg_type)}</span>` : ''}
+  state.productsList = pRes.products || [];
+  document.getElementById('productsList').innerHTML = state.productsList.map(p => {
+    const stockVal = p.stock_qty === null || p.stock_qty === undefined ? '' : String(p.stock_qty);
+    const hasNumStock = stockVal !== '';
+    const numStock = hasNumStock ? Number(stockVal) : null;
+    return `
+      <div class="item">
+        <div class="item-head">
+          <div>
+            <strong>${esc(p.name)}</strong>
+            ${p.price ? `<span class="pill">₹${esc(p.price)}</span>` : ''}
+            ${p.category ? `<span class="pill blue">${esc(p.category)}</span>` : ''}
+            ${p.veg_type && p.veg_type !== 'unknown' ? `<span class="pill ${p.veg_type === 'veg' ? 'ok' : 'bad'}">${esc(p.veg_type)}</span>` : ''}
+            ${stockBadgeHtml(p)}
+          </div>
+          <div class="btn-row">
+            <button type="button" class="small secondary" onclick="editProduct('${esc(p.id)}')">Edit</button>
+            <button type="button" class="small danger" onclick="deleteProduct('${esc(p.id)}')">Delete</button>
+          </div>
         </div>
-        <button class="small danger" onclick="deleteProduct('${esc(p.id)}')">Delete</button>
+        ${p.description ? `<div class="muted">${esc(p.description)}</div>` : ''}
+        <div class="btn-row" style="margin-top:8px;align-items:center">
+          <span class="muted" style="font-size:12px">Quick Stock:</span>
+          ${hasNumStock ? `<button type="button" class="small secondary" onclick="updateProductStock('${esc(p.id)}', ${Math.max(0, numStock - 1)})">-1</button>` : ''}
+          <input type="number" min="0" id="stk_${esc(p.id)}" value="${esc(stockVal)}" placeholder="Unlimited" style="width:96px;padding:5px 8px;margin:0" />
+          <button type="button" class="small" onclick="saveQuickStock('${esc(p.id)}')">Save Stock</button>
+          ${hasNumStock ? `<button type="button" class="small secondary" onclick="updateProductStock('${esc(p.id)}', ${numStock + 1})">+1</button>` : ''}
+          ${hasNumStock ? `<button type="button" class="small secondary" onclick="updateProductStock('${esc(p.id)}', '')">Unlimited</button>` : ''}
+        </div>
       </div>
-      ${p.description ? `<div class="muted">${esc(p.description)}</div>` : ''}
-    </div>
-  `).join('') || '<div class="empty-state">No menu items or products yet.</div>';
+    `;
+  }).join('') || '<div class="empty-state">No menu items or products yet.</div>';
 
   const pendingExt = (eRes.extractions || []).find(x => x.status === 'pending_review');
   if (pendingExt) renderPdfReview(pendingExt);
 }
 
+async function updateProductStock(id, val) {
+  const stockQty = val === '' || val === null || val === undefined ? '' : Number(val);
+  await api('/api/products/' + encodeURIComponent(id) + '/stock', {
+    method: 'PATCH',
+    body: JSON.stringify({ stockQty })
+  });
+  toast(stockQty === '' ? 'Stock set to Unlimited' : `Stock updated to ${stockQty}`);
+  await loadProductsAndExtractions();
+}
+
+async function saveQuickStock(id) {
+  const el = document.getElementById('stk_' + id);
+  if (!el) return;
+  await updateProductStock(id, el.value.trim());
+}
+
+function editProduct(id) {
+  const p = (state.productsList || []).find(x => x.id === id);
+  if (!p) return;
+  document.getElementById('prdId').value = p.id;
+  document.getElementById('prdName').value = p.name || '';
+  document.getElementById('prdCat').value = p.category || '';
+  document.getElementById('prdPrice').value = p.price || '';
+  document.getElementById('prdStock').value = p.stock_qty === null || p.stock_qty === undefined ? '' : String(p.stock_qty);
+  document.getElementById('prdVeg').value = p.veg_type || 'unknown';
+  document.getElementById('prdDesc').value = p.description || '';
+  document.getElementById('prdAliases').value = Array.isArray(p.aliases) ? p.aliases.join(', ') : '';
+  document.getElementById('prdOffer').value = p.special_offer || '';
+  document.getElementById('prdAvail').checked = p.available !== false;
+  document.getElementById('prdFormTitle').textContent = 'Update Menu Item';
+  document.getElementById('prdCancelEditBtn')?.classList.remove('hidden');
+  document.getElementById('prdName')?.focus();
+}
+
+function resetProductForm() {
+  document.getElementById('prdId').value = '';
+  document.getElementById('prdName').value = '';
+  document.getElementById('prdCat').value = '';
+  document.getElementById('prdPrice').value = '';
+  document.getElementById('prdStock').value = '';
+  document.getElementById('prdVeg').value = 'veg';
+  document.getElementById('prdDesc').value = '';
+  document.getElementById('prdAliases').value = '';
+  document.getElementById('prdOffer').value = '';
+  document.getElementById('prdAvail').checked = true;
+  document.getElementById('prdFormTitle').textContent = 'Add / Update Menu Item';
+  document.getElementById('prdCancelEditBtn')?.classList.add('hidden');
+}
+
 async function saveProduct() {
+  const rawStock = document.getElementById('prdStock').value.trim();
+  const id = document.getElementById('prdId').value.trim();
   await api('/api/products', {
     method: 'POST',
     body: JSON.stringify({
+      ...(id ? { id } : {}),
       name: document.getElementById('prdName').value.trim(),
       category: document.getElementById('prdCat').value.trim() || 'General',
       price: document.getElementById('prdPrice').value.trim(),
+      stockQty: rawStock === '' ? '' : Number(rawStock),
       vegType: document.getElementById('prdVeg').value,
       description: document.getElementById('prdDesc').value.trim(),
       aliases: document.getElementById('prdAliases').value.trim(),
@@ -2255,10 +2339,7 @@ async function saveProduct() {
       available: document.getElementById('prdAvail').checked
     })
   });
-  document.getElementById('prdName').value = '';
-  document.getElementById('prdPrice').value = '';
-  document.getElementById('prdDesc').value = '';
-  document.getElementById('prdAliases').value = '';
+  resetProductForm();
   toast('Item saved');
   await loadProductsAndExtractions();
 }

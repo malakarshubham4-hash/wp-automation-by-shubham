@@ -13,6 +13,17 @@ const { makeId } = require('../utils/text');
 
 const router = express.Router();
 
+function parseStockQtyInput(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return { ok: true, value: null };
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 100000) {
+    return { ok: false, error: 'Stock quantity must be empty (unlimited) or a whole number between 0 and 100000' };
+  }
+  return { ok: true, value: n };
+}
+
 // === PRODUCTS / RESTAURANT MENU ===
 router.get('/products', requireAuth, requireModule('products'), async (req, res) => {
   const r = await db.query(
@@ -25,6 +36,10 @@ router.get('/products', requireAuth, requireModule('products'), async (req, res)
 router.post('/products', requireAuth, requireModule('products'), requireRole('business_admin'), async (req, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name) return res.status(400).json({ ok: false, error: 'Product name is required' });
+
+  const rawStock = req.body?.stockQty !== undefined ? req.body.stockQty : req.body?.stock_qty;
+  const stockParsed = parseStockQtyInput(rawStock);
+  if (!stockParsed.ok) return res.status(400).json({ ok: false, error: stockParsed.error });
 
   const id = req.body?.id || makeId('prd');
   const price = String(req.body?.price || '').trim();
@@ -48,22 +63,50 @@ router.post('/products', requireAuth, requireModule('products'), requireRole('bu
   if (existing.rows.length) {
     const upd = await db.query(
       `UPDATE products SET name=$3, description=$4, price=$5, category=$6, image_url=$7,
-       veg_type=$8, special_offer=$9, available=$10, aliases=$11::jsonb, updated_at=NOW()
+       veg_type=$8, special_offer=$9, available=$10, aliases=$11::jsonb, stock_qty=$12, updated_at=NOW()
        WHERE id=$1 AND business_id=$2 RETURNING *`,
-      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available, JSON.stringify(aliases)]
+      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available, JSON.stringify(aliases), stockParsed.value]
     );
     product = upd.rows[0];
   } else {
     const ins = await db.query(
-      `INSERT INTO products (id, business_id, name, description, price, category, image_url, veg_type, special_offer, available, aliases)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *`,
-      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available, JSON.stringify(aliases)]
+      `INSERT INTO products (id, business_id, name, description, price, category, image_url, veg_type, special_offer, available, aliases, stock_qty)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12) RETURNING *`,
+      [id, req.tenantId, name, description, price, category, imageUrl, vegType, specialOffer, available, JSON.stringify(aliases), stockParsed.value]
     );
     product = ins.rows[0];
   }
 
   const all = await db.query('SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order ASC, category ASC, name ASC', [req.tenantId]);
   return res.json({ ok: true, product, products: all.rows });
+});
+
+router.patch('/products/:id/stock', requireAuth, requireModule('products'), requireRole('staff'), async (req, res) => {
+  const rawStock = req.body?.stockQty !== undefined ? req.body.stockQty : req.body?.stock_qty;
+  const stockParsed = parseStockQtyInput(rawStock);
+  if (!stockParsed.ok) return res.status(400).json({ ok: false, error: stockParsed.error });
+
+  const upd = await db.query(
+    `UPDATE products SET stock_qty = $3, updated_at = NOW()
+     WHERE id = $1 AND business_id = $2 RETURNING *`,
+    [req.params.id, req.tenantId, stockParsed.value]
+  );
+  if (!upd.rows.length) return res.status(404).json({ ok: false, error: 'Product not found' });
+
+  await repo.writeAuditLog({
+    businessId: req.tenantId,
+    userId: req.auth.userId,
+    userEmail: req.auth.email,
+    userRole: req.auth.role,
+    action: 'product.stock_updated',
+    resourceType: 'product',
+    resourceId: req.params.id,
+    details: { name: upd.rows[0].name, stockQty: stockParsed.value },
+    ipAddress: req.ip
+  });
+
+  const all = await db.query('SELECT * FROM products WHERE business_id = $1 ORDER BY sort_order ASC, category ASC, name ASC', [req.tenantId]);
+  return res.json({ ok: true, product: upd.rows[0], products: all.rows });
 });
 
 router.delete('/products/:id', requireAuth, requireModule('products'), requireRole('business_admin'), async (req, res) => {
@@ -244,21 +287,16 @@ router.put('/orders/:id/status', requireAuth, requireModule('orders'), requireRo
     assignedStaffId = null;
   }
 
-  const upd = await db.query(
-    `UPDATE orders SET
-      status = $3,
-      staff_notes = COALESCE($4, staff_notes),
-      assigned_staff_id = COALESCE($5, assigned_staff_id),
-      confirmed_by = CASE WHEN $3 = 'accepted' THEN $6 ELSE confirmed_by END,
-      confirmed_at = CASE WHEN $3 = 'accepted' THEN NOW() ELSE confirmed_at END,
-      updated_at = NOW()
-     WHERE id = $1 AND business_id = $2
-     RETURNING *`,
-    [req.params.id, req.tenantId, status, req.body?.staffNotes ?? null, assignedStaffId, req.auth.userId || null]
-  );
-
-  const order = upd.rows[0];
-  if (!order) return res.status(404).json({ ok: false, error: 'Order not found' });
+  const txRes = await repo.updateOrderStatusTx(req.tenantId, req.params.id, {
+    status,
+    staffNotes: req.body?.staffNotes ?? null,
+    assignedStaffId,
+    staffUserId: req.auth.userId || null
+  });
+  if (!txRes.ok) {
+    return res.status(txRes.code || 400).json({ ok: false, error: txRes.error });
+  }
+  const order = txRes.order;
 
   await repo.writeAuditLog({
     businessId: req.tenantId,

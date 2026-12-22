@@ -145,8 +145,53 @@ function isMenuQuery(text = '') {
   return detected?.intent === RESTAURANT_INTENTS.GENERAL_MENU_QUERY;
 }
 
+function getProductStock(item = {}) {
+  const raw = item?.stock_qty;
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
+function isProductSellable(item = {}) {
+  if (!item || item.available === false) return false;
+  const stock = getProductStock(item);
+  return stock === null || stock > 0;
+}
+
+function getCartQtyForItem(cartItems = [], item = {}) {
+  if (!Array.isArray(cartItems) || !cartItems.length) return 0;
+  return cartItems.reduce((sum, ci) => {
+    const same = (ci.id && item.id)
+      ? ci.id === item.id
+      : normalizeText(ci.name) === normalizeText(item.name) && Number(ci.unitPrice || 0) === Number(item.price || item.unitPrice || 0);
+    return same ? sum + (Number(ci.quantity || 0) || 0) : sum;
+  }, 0);
+}
+
+function getRemainingStockForCart(item = {}, cartItems = []) {
+  const total = getProductStock(item);
+  if (total === null) return null;
+  const inCart = getCartQtyForItem(cartItems, item);
+  return Math.max(0, total - inCart);
+}
+
+function formatStockShortageReply(item = {}, requestedQty = 0, remainingStock = 0, totalStock = 0) {
+  if (totalStock <= 0) {
+    return `Maaf kijiye sir/ma'am, *${item.name}* abhi out of stock ho gaya hai (stock khatam hai). 😊 Kya aap iske badle koi aur dish try karna chahenge?`;
+  }
+  if (remainingStock <= 0) {
+    return `Maaf kijiye sir/ma'am, *${item.name}* ke kul *${totalStock}* hi stock mein hain aur aapne saare already cart mein add kar liye hain. 😊\n\nAap koi aur item add kar sakte hain, ya *Final* bolkar order aage badha sakte hain.`;
+  }
+  const inCart = Math.max(0, totalStock - remainingStock);
+  if (inCart > 0) {
+    return `Maaf kijiye sir/ma'am, *${item.name}* ke total sirf *${totalStock}* stock mein hain (aapne *${inCart}* pehle hi add kiye hain, isliye ab sirf *${remainingStock}* aur available hain). 🙏\n\nKya main *${remainingStock}* aur add kar doon, ya *1 se ${remainingStock}* ke beech quantity batayein? 😊`;
+  }
+  return `Maaf kijiye sir/ma'am, *${item.name}* ka abhi sirf *${remainingStock}* stock mein available hai — hum ${requestedQty} nahi de payenge. 🙏\n\nKya main *${remainingStock}* add kar doon, ya aap *1 se ${remainingStock}* ke beech quantity batayein? 😊`;
+}
+
 function formatRestaurantMenu(products = [], options = {}) {
-  const available = (products || []).filter(p => p.available !== false);
+  const available = (products || []).filter(isProductSellable);
   if (!available.length) {
     return 'Maaf kijiye, abhi menu update ho raha hai. Hamare staff se aaj ke available items pooch sakte hain.';
   }
@@ -174,9 +219,11 @@ function formatRestaurantMenu(products = [], options = {}) {
     for (const item of items) {
       const vegTag = item.veg_type === 'veg' ? ' [Veg]' : item.veg_type === 'non-veg' ? ' [Non-Veg]' : '';
       const priceTag = item.price ? ` – ₹${item.price}` : '';
+      const stock = getProductStock(item);
+      const stockTag = stock !== null && stock <= 5 ? ` [Sirf ${stock} bache]` : '';
       const offerTag = item.special_offer ? ` (${item.special_offer})` : '';
       const desc = item.description ? `\n   _${item.description}_` : '';
-      lines.push(`${idx}. ${item.name}${vegTag}${priceTag}${offerTag}${desc}`);
+      lines.push(`${idx}. ${item.name}${vegTag}${priceTag}${stockTag}${offerTag}${desc}`);
       idx++;
     }
     lines.push('');
@@ -187,7 +234,7 @@ function formatRestaurantMenu(products = [], options = {}) {
 }
 
 function getOrderedAvailableProducts(products = []) {
-  return (products || []).filter(p => p.available !== false);
+  return (products || []).filter(isProductSellable);
 }
 
 function getProductNamesAndAliases(product = {}) {
@@ -341,14 +388,14 @@ function resolveAmbiguousChoice(input = '', savedCandidates = [], allProducts = 
   const ordMap = { first: 1, '1st': 1, pahla: 1, pehla: 1, pehle: 1, second: 2, '2nd': 2, doosra: 2, dusra: 2, third: 3, '3rd': 3, teesra: 3, tisra: 3 };
   if (ordMap[clean] && ordMap[clean] <= candidates.length) {
     const picked = candidates[ordMap[clean] - 1];
-    return { matched: true, unavailable: picked.available === false, item: picked, candidates };
+    return { matched: true, unavailable: !isProductSellable(picked), item: picked, candidates };
   }
   const optMatch = clean.match(/^(?:option|number|no|num|item|choice)?\s*(\d{1,2})\s*(?:st|nd|rd|th|wala|wali|number|option)?$/);
   if (optMatch) {
     const idx = parseInt(optMatch[1], 10);
     if (idx >= 1 && idx <= candidates.length) {
       const picked = candidates[idx - 1];
-      return { matched: true, unavailable: picked.available === false, item: picked, candidates };
+      return { matched: true, unavailable: !isProductSellable(picked), item: picked, candidates };
     }
     // Check if the number actually matches a configured price (e.g. customer wrote "150" without "wala")
   }
@@ -356,7 +403,7 @@ function resolveAmbiguousChoice(input = '', savedCandidates = [], allProducts = 
   // 2. Price or distinguishing description/name token match (e.g. "150", "150 wala", "parcel", "veg thali 150")
   const picked = disambiguateCandidates(candidates, clean);
   if (picked) {
-    return { matched: true, unavailable: picked.available === false, item: picked, candidates };
+    return { matched: true, unavailable: !isProductSellable(picked), item: picked, candidates };
   }
 
   return { matched: false, item: null, candidates };
@@ -396,17 +443,17 @@ function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
   }
   if (exactMatches.length === 1) {
     const item = exactMatches[0];
-    return { matchType: item.available === false ? 'unavailable' : 'exact', item, candidates: [item] };
+    return { matchType: isProductSellable(item) ? 'exact' : 'unavailable', item, candidates: [item] };
   }
   if (exactMatches.length > 1) {
-    const activeExact = exactMatches.filter(p => p.available !== false);
+    const activeExact = exactMatches.filter(isProductSellable);
     const pool = activeExact.length ? activeExact : exactMatches;
     if (pool.length === 1) {
-      return { matchType: 'exact', item: pool[0], candidates: [pool[0]] };
+      return { matchType: isProductSellable(pool[0]) ? 'exact' : 'unavailable', item: pool[0], candidates: [pool[0]] };
     }
     const picked = disambiguateCandidates(pool, clean);
     if (picked) {
-      return { matchType: picked.available === false ? 'unavailable' : 'exact', item: picked, candidates: [picked] };
+      return { matchType: isProductSellable(picked) ? 'exact' : 'unavailable', item: picked, candidates: [picked] };
     }
     return { matchType: 'ambiguous', item: null, candidates: pool };
   }
@@ -436,20 +483,20 @@ function smartMatchMenuProduct(input = '', allProducts = [], options = {}) {
   if (close.length === 1) {
     const item = close[0].product;
     return {
-      matchType: item.available === false ? 'unavailable' : 'exact',
+      matchType: isProductSellable(item) ? 'exact' : 'unavailable',
       item,
       candidates: [item]
     };
   }
 
   // If multiple candidates match, first check if price or description variant in input already resolves it!
-  const activeClose = close.map(c => c.product).filter(p => p.available !== false);
+  const activeClose = close.map(c => c.product).filter(isProductSellable);
   const allClose = close.map(c => c.product);
   const pool = activeClose.length > 1 ? activeClose : allClose;
   if (allClose.length > 1) {
     const picked = disambiguateCandidates(pool, clean);
     if (picked) {
-      return { matchType: picked.available === false ? 'unavailable' : 'exact', item: picked, candidates: [picked] };
+      return { matchType: isProductSellable(picked) ? 'exact' : 'unavailable', item: picked, candidates: [picked] };
     }
     return { matchType: 'ambiguous', item: null, candidates: pool };
   }
@@ -517,19 +564,22 @@ function buildProductQueryReply({ intent, subject, usesContextRef, products = []
   }
 
   const item = matched.item;
-  const isAvailable = item.available !== false;
+  const stock = getProductStock(item);
+  const isAvailable = isProductSellable(item);
 
   if (intent === RESTAURANT_INTENTS.ITEM_AVAILABILITY_QUERY) {
     if (!isAvailable) {
+      const reason = stock === 0 ? 'abhi out of stock hai (stock khatam hai)' : 'abhi available nahi hai';
       return {
-        reply: `Maaf kijiye, *${item.name}* abhi available nahi hai. Kya aap koi aur item dekhna chahenge?`,
+        reply: `Maaf kijiye sir/ma'am, *${item.name}* ${reason}. 😊 Kya aap koi aur item dekhna chahenge?`,
         matchedItem: item,
         intent
       };
     }
     const priceBit = hasValidPrice(item) ? ` (Price: ₹${item.price})` : '';
+    const stockBit = stock !== null ? ` • Stock: *${stock}* available` : '';
     return {
-      reply: `Ji haan! 😊 *${item.name}* abhi available hai${priceBit}.\n\nKya aap ise order karna chahenge?`,
+      reply: `Ji haan! 😊 *${item.name}* abhi available hai${priceBit}${stockBit}.\n\nKya aap ise order karna chahenge?`,
       matchedItem: item,
       intent
     };
@@ -537,8 +587,9 @@ function buildProductQueryReply({ intent, subject, usesContextRef, products = []
 
   if (intent === RESTAURANT_INTENTS.ITEM_PRICE_QUERY) {
     if (!isAvailable) {
+      const statusText = stock === 0 ? 'abhi out of stock hai' : 'abhi available nahi hai';
       return {
-        reply: `Maaf kijiye, *${item.name}* abhi available nahi hai${hasValidPrice(item) ? ` (regular price ₹${item.price})` : ''}. Kya aap koi aur available item dekhna chahenge?`,
+        reply: `Maaf kijiye, *${item.name}* ${statusText}${hasValidPrice(item) ? ` (regular price ₹${item.price})` : ''}. Kya aap koi aur available item dekhna chahenge?`,
         matchedItem: item,
         intent
       };
@@ -1083,7 +1134,25 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
       // Revalidate every required field before submission!
       const missingState = getMissingOrderState(answers);
       if (missingState !== RESTAURANT_STATES.CUSTOMER_CONFIRMATION) {
-        return advanceOrderState(businessId, jid, answers, settings);
+        return advanceOrderState(businessId, jid, answers, settings, products);
+      }
+
+      // Live DB stock check right before final order submission
+      for (const ci of answers.items || []) {
+        const liveProd = (products || []).find(p => (ci.id ? p.id === ci.id : normalizeText(p.name) === normalizeText(ci.name)));
+        const stock = liveProd ? getProductStock(liveProd) : null;
+        if (liveProd && !isProductSellable(liveProd)) {
+          return {
+            handled: true,
+            reply: `Maaf kijiye sir/ma'am, *${liveProd.name}* abhi out of stock ho gaya hai. Kripya *edit items* likhkar naye items chunein ya *NO* likhein. 😊`
+          };
+        }
+        if (stock !== null && Number(ci.quantity || 1) > stock) {
+          return {
+            handled: true,
+            reply: `Maaf kijiye sir/ma'am, *${liveProd.name}* ka stock update hokar sirf *${stock}* bacha hai (aapke order mein ${ci.quantity} hai). Kripya *edit items* likhkar quantity adjust karein ya *NO* likhein. 😊`
+          };
+        }
       }
 
       const totals = computeOrderTotals(answers.items);
@@ -1245,12 +1314,26 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
     // Check if user already included a quantity in the same message (e.g. "2 Paneer Pizza")
     const inline = extractInlineQtyAndItem(text);
     if (inline.qty) {
+      const rem = getRemainingStockForCart(item, answers.items);
+      if (rem !== null && inline.qty > rem) {
+        const totalStock = getProductStock(item);
+        answers.state = RESTAURANT_STATES.QUANTITY;
+        answers.suggestedStockQty = rem > 0 ? rem : undefined;
+        if (rem <= 0) delete answers.pendingItem;
+        await repo.upsertConversation(businessId, jid, { answers });
+        return {
+          handled: true,
+          reply: formatStockShortageReply(item, inline.qty, rem, totalStock)
+        };
+      }
       answers.items = addOrIncrementCartItem(answers.items, answers.pendingItem, inline.qty);
       answers._lastAdded = { name: item.name, quantity: inline.qty, lineTotal: (answers.pendingItem.unitPrice || 0) * inline.qty };
       delete answers.pendingItem;
+      delete answers.suggestedStockQty;
       return advanceOrderState(businessId, jid, answers, settings, products);
     }
 
+    delete answers.suggestedStockQty;
     answers.state = RESTAURANT_STATES.QUANTITY;
     await repo.upsertConversation(businessId, jid, { answers });
     return {
@@ -1261,23 +1344,55 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
 
   // STATE: QUANTITY
   if (state === RESTAURANT_STATES.QUANTITY) {
-    const qty = parseQuantityText(text);
-    if (!qty) {
-      if (YES_WORDS.has(normalized) || /^(h+a+n*|hanji|haanji|ji|ji haan|yes+|yeah|yep)$/i.test(normalized)) {
-        return {
-          handled: true,
-          reply: `Ji zaroor! 😊 Batayiye *${answers.pendingItem?.name || 'is item'}* ki kitni quantity chahiye — *1*, *2*, ya zyada?`
-        };
-      }
-      return {
-        handled: true,
-        reply: `Kripya *${answers.pendingItem?.name || 'item'}* ki sahi quantity batayein (jaise *1*, *2*, ya *3*).`
-      };
-    }
     const pending = answers.pendingItem;
     if (!pending) {
       return advanceOrderState(businessId, jid, answers, settings, products);
     }
+    const liveProd = (products || []).find(p => (pending.id ? p.id === pending.id : normalizeText(p.name) === normalizeText(pending.name))) || pending;
+    const rem = getRemainingStockForCart(liveProd, answers.items);
+    const totalStock = getProductStock(liveProd);
+
+    let qty = parseQuantityText(text);
+    const saidYesToSuggested = !qty && answers.suggestedStockQty > 0 &&
+      (YES_WORDS.has(normalized) || /^(h+a+n*|hanji|haanji|ji|ji haan|yes+|yeah|yep|kar do|kardo|add kar do|add kardo)$/i.test(normalized));
+    if (saidYesToSuggested) {
+      qty = rem !== null ? Math.min(answers.suggestedStockQty, rem) : answers.suggestedStockQty;
+    }
+
+    if (!qty) {
+      if (YES_WORDS.has(normalized) || /^(h+a+n*|hanji|haanji|ji|ji haan|yes+|yeah|yep)$/i.test(normalized)) {
+        return {
+          handled: true,
+          reply: `Ji zaroor! 😊 Batayiye *${pending.name || 'is item'}* ki kitni quantity chahiye — *1*, *2*, ya zyada?`
+        };
+      }
+      return {
+        handled: true,
+        reply: `Kripya *${pending.name || 'item'}* ki sahi quantity batayein (jaise *1*, *2*, ya *3*).`
+      };
+    }
+
+    // Validate requested quantity against live stock limit!
+    if (rem !== null && qty > rem) {
+      if (rem <= 0) {
+        delete answers.pendingItem;
+        delete answers.suggestedStockQty;
+        answers.state = answers.items.length ? RESTAURANT_STATES.DELIVERY_OR_PICKUP : RESTAURANT_STATES.MENU_SELECTION;
+        await repo.upsertConversation(businessId, jid, { answers });
+        return {
+          handled: true,
+          reply: formatStockShortageReply(liveProd, qty, 0, totalStock)
+        };
+      }
+      answers.suggestedStockQty = rem;
+      await repo.upsertConversation(businessId, jid, { answers });
+      return {
+        handled: true,
+        reply: formatStockShortageReply(liveProd, qty, rem, totalStock)
+      };
+    }
+
+    delete answers.suggestedStockQty;
     answers.items = addOrIncrementCartItem(answers.items, pending, qty);
     answers._lastAdded = { name: pending.name, quantity: qty, lineTotal: (Number(pending.unitPrice || 0) || 0) * qty };
     delete answers.pendingItem;
@@ -1365,6 +1480,15 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
     // Multi-item phrase mid-order (e.g. "2 Lassi aur 1 Cold Coffee")
     const multiItems = parseMultiItemOrderText(text, products);
     if (multiItems) {
+      for (const entry of multiItems) {
+        const rem = getRemainingStockForCart(entry.item, answers.items);
+        if (rem !== null && entry.quantity > rem) {
+          return {
+            handled: true,
+            reply: formatStockShortageReply(entry.item, entry.quantity, rem, getProductStock(entry.item))
+          };
+        }
+      }
       delete answers.pendingAmbiguous;
       for (const entry of multiItems) {
         answers.items = addOrIncrementCartItem(answers.items, entry.item, entry.quantity);
@@ -1388,10 +1512,22 @@ async function handleOrderStep({ businessId, jid, text, conv, contact, settings 
       const item = matched.item;
       const pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
       if (inline.qty) {
+        const rem = getRemainingStockForCart(item, answers.items);
+        if (rem !== null && inline.qty > rem) {
+          if (rem <= 0) {
+            return { handled: true, reply: formatStockShortageReply(item, inline.qty, 0, getProductStock(item)) };
+          }
+          answers.pendingItem = pendingItem;
+          answers.suggestedStockQty = rem;
+          answers.state = RESTAURANT_STATES.QUANTITY;
+          await repo.upsertConversation(businessId, jid, { answers });
+          return { handled: true, reply: formatStockShortageReply(item, inline.qty, rem, getProductStock(item)) };
+        }
         answers.items = addOrIncrementCartItem(answers.items, pendingItem, inline.qty);
         answers._lastAdded = { name: item.name, quantity: inline.qty, lineTotal: pendingItem.unitPrice * inline.qty };
         return advanceOrderState(businessId, jid, answers, settings, products);
       }
+      delete answers.suggestedStockQty;
       answers.pendingItem = pendingItem;
       answers.state = RESTAURANT_STATES.QUANTITY;
       await repo.upsertConversation(businessId, jid, { answers });
@@ -1631,6 +1767,10 @@ async function handleTableBookingStep({ businessId, jid, text, conv, contact, se
 module.exports = {
   RESTAURANT_STATES,
   RESTAURANT_INTENTS,
+  getProductStock,
+  isProductSellable,
+  getRemainingStockForCart,
+  formatStockShortageReply,
   detectRestaurantIntent,
   extractProductQuerySubject,
   isMenuQuery,

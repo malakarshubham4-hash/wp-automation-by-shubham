@@ -475,6 +475,13 @@ const MIGRATIONS = [
       )
       WHERE b.assigned_owner_id IS NULL;
     `
+  },
+  {
+    id: '005_product_stock_inventory',
+    sql: `
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS stock_qty INTEGER;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE;
+    `
   }
 ];
 

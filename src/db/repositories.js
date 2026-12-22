@@ -499,6 +499,78 @@ async function createPendingBooking(businessId, data) {
   return res.rows[0];
 }
 
+async function updateOrderStatusTx(businessId, orderId, { status, staffNotes, assignedStaffId, staffUserId }) {
+  return db.withTransaction(async tx => {
+    const existingRes = await tx.query(
+      'SELECT * FROM orders WHERE id = $1 AND business_id = $2 FOR UPDATE',
+      [orderId, businessId]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) return { ok: false, code: 404, error: 'Order not found' };
+
+    const items = Array.isArray(existing.items) ? existing.items : [];
+    let nextStockDeducted = !!existing.stock_deducted;
+
+    // Deduct stock atomically when transitioning into accepted (if not already deducted)
+    if (status === 'accepted' && !existing.stock_deducted) {
+      const checked = [];
+      for (const item of items) {
+        if (!item?.id) continue;
+        const qty = Math.max(1, Number(item.quantity || 1) || 1);
+        const prodRes = await tx.query(
+          'SELECT id, name, stock_qty FROM products WHERE id = $1 AND business_id = $2 FOR UPDATE',
+          [item.id, businessId]
+        );
+        const prod = prodRes.rows[0];
+        if (prod && prod.stock_qty !== null && prod.stock_qty !== undefined) {
+          const avail = Number(prod.stock_qty);
+          if (avail < qty) {
+            return {
+              ok: false,
+              code: 409,
+              error: `Insufficient stock for "${prod.name}": only ${avail} available, order requires ${qty}.`
+            };
+          }
+          checked.push({ id: prod.id, qty });
+        }
+      }
+      for (const entry of checked) {
+        await tx.query(
+          'UPDATE products SET stock_qty = GREATEST(0, stock_qty - $3), updated_at = NOW() WHERE id = $1 AND business_id = $2',
+          [entry.id, businessId, entry.qty]
+        );
+      }
+      nextStockDeducted = true;
+    } else if (['rejected', 'cancelled'].includes(status) && existing.stock_deducted) {
+      // Restore stock automatically if an accepted order is cancelled/rejected
+      for (const item of items) {
+        if (!item?.id) continue;
+        const qty = Math.max(1, Number(item.quantity || 1) || 1);
+        await tx.query(
+          'UPDATE products SET stock_qty = stock_qty + $3, updated_at = NOW() WHERE id = $1 AND business_id = $2 AND stock_qty IS NOT NULL',
+          [item.id, businessId, qty]
+        );
+      }
+      nextStockDeducted = false;
+    }
+
+    const upd = await tx.query(
+      `UPDATE orders SET
+        status = $3,
+        staff_notes = COALESCE($4, staff_notes),
+        assigned_staff_id = COALESCE($5, assigned_staff_id),
+        confirmed_by = CASE WHEN $3 = 'accepted' THEN $6 ELSE confirmed_by END,
+        confirmed_at = CASE WHEN $3 = 'accepted' THEN NOW() ELSE confirmed_at END,
+        stock_deducted = $7,
+        updated_at = NOW()
+       WHERE id = $1 AND business_id = $2
+       RETURNING *`,
+      [orderId, businessId, status, staffNotes ?? null, assignedStaffId || null, staffUserId || null, nextStockDeducted]
+    );
+    return { ok: true, order: upd.rows[0] };
+  });
+}
+
 async function createPendingOrder(businessId, data) {
   const id = data.id || makeId('ord');
   const idempotencyKey = data.idempotencyKey || null;
@@ -635,6 +707,7 @@ module.exports = {
   updateAppointmentStatusTx,
   createPendingBooking,
   createPendingOrder,
+  updateOrderStatusTx,
   enqueueJob,
   claimPendingJobs,
   markJobCompleted,

@@ -15,6 +15,9 @@ const { handleDentalStep, YES_WORDS, NO_WORDS } = require('./dental');
 const {
   RESTAURANT_STATES,
   RESTAURANT_INTENTS,
+  getProductStock,
+  isProductSellable,
+  formatStockShortageReply,
   detectRestaurantIntent,
   isMenuQuery,
   formatRestaurantMenu,
@@ -591,7 +594,7 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     const lastQueried = conv.answers?.lastQueriedItem;
     if (lastQueried && (YES_WORDS.has(normalized) || /\b(order karna|ise order|book karna|order this)\b/.test(normalized))) {
       const liveItem = products.find(p => p.id === lastQueried.id) || products.find(p => normalizeText(p.name) === normalizeText(lastQueried.name));
-      if (liveItem && liveItem.available !== false) {
+      if (liveItem && isProductSellable(liveItem)) {
         const pendingItem = { id: liveItem.id, name: liveItem.name, unitPrice: Number(liveItem.price || 0) || 0 };
         await repo.upsertConversation(businessId, jid, {
           flowId: 'product_order',
@@ -606,11 +609,22 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
         await sendFn(businessId, jid, `Zaroor! Aap kitne *${liveItem.name}* order karna chahenge?`, { senderType: 'bot' });
         return { status: 'item_order_started_from_query' };
       }
+      if (liveItem && !isProductSellable(liveItem)) {
+        await sendFn(businessId, jid, formatStockShortageReply(liveItem, 1, 0, getProductStock(liveItem) ?? 0), { senderType: 'bot' });
+        return { status: 'item_out_of_stock' };
+      }
     }
 
     // 7d. Multi-Item or Single Direct Item Selection (e.g. "Veg thali 150 aur Lassi", "Pizza chahiye", "2 Paneer Pizza")
     const multiIdle = parseMultiItemOrderText(text, products);
     if (multiIdle) {
+      for (const entry of multiIdle) {
+        const stock = getProductStock(entry.item);
+        if (stock !== null && entry.quantity > stock) {
+          await sendFn(businessId, jid, formatStockShortageReply(entry.item, entry.quantity, stock, stock), { senderType: 'bot' });
+          return { status: 'stock_shortage_multi' };
+        }
+      }
       let cart = [];
       for (const entry of multiIdle) {
         cart = addOrIncrementCartItem(cart, entry.item, entry.quantity);
@@ -636,7 +650,11 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
     const idleInline = extractInlineQtyAndItem(text);
     const itemMatch = smartMatchMenuProduct(idleInline.qty ? idleInline.itemText : text, products);
     if (itemMatch.matchType === 'unavailable') {
-      await sendFn(businessId, jid, `Maaf kijiye, *${itemMatch.item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`, { senderType: 'bot' });
+      const stock = getProductStock(itemMatch.item);
+      const unavailMsg = stock === 0
+        ? formatStockShortageReply(itemMatch.item, idleInline.qty || 1, 0, 0)
+        : `Maaf kijiye, *${itemMatch.item.name}* abhi available nahi hai. Kripya menu mein se koi aur item chunein.`;
+      await sendFn(businessId, jid, unavailMsg, { senderType: 'bot' });
       return { status: 'item_unavailable' };
     }
     if (itemMatch.matchType === 'ambiguous') {
@@ -670,6 +688,26 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       const pendingItem = { id: item.id, name: item.name, unitPrice: Number(item.price || 0) || 0 };
 
       if (inlineQty) {
+        const stock = getProductStock(item);
+        if (stock !== null && inlineQty > stock) {
+          await repo.upsertConversation(businessId, jid, {
+            flowId: 'product_order',
+            stepIndex: 0,
+            answers: {
+              state: RESTAURANT_STATES.QUANTITY,
+              items: [],
+              pendingItem,
+              suggestedStockQty: stock
+            },
+            awaitingConfirmation: false
+          });
+          await sendFn(businessId, jid, formatStockShortageReply(item, inlineQty, stock, stock), { senderType: 'bot' });
+          await repo.upsertContact(businessId, jid, {
+            welcomedAt: contact.welcomed_at || new Date().toISOString(),
+            lastAutoReplyAt: new Date().toISOString()
+          });
+          return { status: 'stock_shortage_inline' };
+        }
         const cart = addOrIncrementCartItem([], pendingItem, inlineQty);
         await repo.upsertConversation(businessId, jid, {
           flowId: 'product_order',

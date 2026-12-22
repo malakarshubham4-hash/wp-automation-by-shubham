@@ -681,17 +681,22 @@
           <p class="page-sub">Manage items manually or upload a menu PDF for extraction, human review, and owner approval.</p>
           <div class="grid">
             <div class="card span5">
-              <h2>Add / Update Menu Item</h2>
+              <h2 id="prdFormTitle">Add / Update Menu Item</h2>
+              <input id="prdId" type="hidden" />
               <label>Item Name</label><input id="prdName" placeholder="Paneer Butter Masala" />
               <label>Category</label><input id="prdCat" placeholder="Main Course" />
               <label>Price (INR)</label><input id="prdPrice" placeholder="280" />
+              <label>Available Stock (Leave empty for Unlimited)</label><input id="prdStock" type="number" min="0" placeholder="Unlimited (e.g. 20)" />
               <label>Veg / Non-Veg</label>
               <select id="prdVeg"><option value="veg">Veg</option><option value="non-veg">Non-Veg</option><option value="unknown">Not Applicable</option></select>
               <label>Description</label><input id="prdDesc" placeholder="Rich tomato-butter gravy" />
               <label>Aliases (comma separated, optional)</label><input id="prdAliases" placeholder="butter paneer, paneer butter" />
               <label>Special Offer</label><input id="prdOffer" placeholder="e.g. 10% OFF" />
               <label><input id="prdAvail" type="checkbox" checked /> Available for ordering</label>
-              <button onclick="saveProduct()">Save Item</button>
+              <div class="btn-row" style="margin-top:8px">
+                <button onclick="saveProduct()">Save Item</button>
+                <button type="button" class="secondary hidden" id="prdCancelEditBtn" onclick="resetProductForm()">Cancel Edit</button>
+              </div>
 
               <hr style="border-color:var(--line);margin:18px 0" />
               <h2>Upload Menu / Price List PDF</h2>

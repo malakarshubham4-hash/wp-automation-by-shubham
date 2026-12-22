@@ -260,6 +260,115 @@ async function runQaSuite() {
     assert(nameAsk.lastReply.toLowerCase().includes('naam'), `Delivery address hijacked by location query! Got: ${nameAsk.lastReply}`);
   });
 
+  // QA-10: Restaurant owner stock management API & validation
+  let limitedPrdId;
+  await qaCase('QA-10: Restaurant owner stock API (create, quick PATCH stock, negative validation, unlimited reset)', async () => {
+    const createRes = await addItem({ name: 'Gulab Jamun', price: '40', category: 'DESERT', vegType: 'veg', stockQty: 4, available: true });
+    assert.strictEqual(createRes.status, 200);
+    assert.strictEqual(createRes.body.product.stock_qty, 4);
+    limitedPrdId = createRes.body.product.id;
+
+    // Negative stock must return 400
+    const badPatch = await reqJson(base, `/api/products/${limitedPrdId}/stock`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ stockQty: -5 })
+    });
+    assert.strictEqual(badPatch.status, 400);
+
+    // Unlimited reset ("") and re-set back to 4
+    const unlimPatch = await reqJson(base, `/api/products/${limitedPrdId}/stock`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ stockQty: '' })
+    });
+    assert.strictEqual(unlimPatch.status, 200);
+    assert.strictEqual(unlimPatch.body.product.stock_qty, null);
+
+    await reqJson(base, `/api/products/${limitedPrdId}/stock`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ stockQty: 4 })
+    });
+  });
+
+  // QA-11: Polite sorry reply when customer orders more than available stock + one-tap "Haan" recovery
+  await qaCase('QA-11: Customer ordering > available stock gets polite sorry reply & recovers via Haan/smaller qty', async () => {
+    const j1 = '919900000011@s.whatsapp.net';
+    await sendWa(restBiz, j1, 'Gulab Jamun');
+    const overReply = await sendWa(restBiz, j1, '7');
+    assert(
+      overReply.lastReply.includes('Maaf kijiye') && overReply.lastReply.includes('4'),
+      `Expected polite stock limit sorry mentioning 4, got: ${overReply.lastReply}`
+    );
+
+    // Customer agrees ("Haan") to take the remaining 4
+    const addRem = await sendWa(restBiz, j1, 'Haan');
+    assert(addRem.lastReply.includes('Gulab Jamun x 4') && addRem.lastReply.includes('Total: ₹160'), `Got: ${addRem.lastReply}`);
+
+    // Trying to add 2 more Gulab Jamun must politely report all 4 are already in cart
+    const extraOver = await sendWa(restBiz, j1, '2 Gulab Jamun');
+    assert(extraOver.lastReply.includes('Maaf kijiye') && extraOver.lastReply.includes('already'), `Got: ${extraOver.lastReply}`);
+
+    // Separate customer sending inline over-stock ("6 Gulab Jamun") from idle gets polite sorry too
+    const j2 = '919900000012@s.whatsapp.net';
+    const inlineOver = await sendWa(restBiz, j2, '6 Gulab Jamun');
+    assert(inlineOver.lastReply.includes('Maaf kijiye') && inlineOver.lastReply.includes('4'), `Got: ${inlineOver.lastReply}`);
+  });
+
+  // QA-12: Staff acceptance atomically deducts stock, blocks conflicting 409 accept, & rejection restores stock
+  await qaCase('QA-12: Staff accept atomically deducts stock, blocks overselling (409), & cancel/reject restores stock', async () => {
+    const itemRes = await addItem({ name: 'Special Biryani', price: '250', category: 'BIRYANI', vegType: 'non-veg', stockQty: 5, available: true });
+    const biryId = itemRes.body.product.id;
+
+    // Customer 1 & Customer 2 both place valid pending orders of qty 3 each (5 total available)
+    const place3 = async (jid, name, phone) => {
+      await sendWa(restBiz, jid, '3 Special Biryani');
+      await sendWa(restBiz, jid, 'Pickup');
+      await sendWa(restBiz, jid, name);
+      await sendWa(restBiz, jid, phone);
+      return sendWa(restBiz, jid, 'YES');
+    };
+    const r1 = await place3('919900000021@s.whatsapp.net', 'Karan Roy', '9876500011');
+    const r2 = await place3('919900000022@s.whatsapp.net', 'Neha Gupta', '9876500012');
+    assert(r1.lastReply.includes('Order ID:') && r2.lastReply.includes('Order ID:'));
+
+    const allOrders = (await reqJson(base, '/api/orders?status=pending', { headers: { authorization: 'Bearer ' + restTok } })).body.orders;
+    const o1 = allOrders.find(o => o.customer_name === 'Karan Roy');
+    const o2 = allOrders.find(o => o.customer_name === 'Neha Gupta');
+    assert(o1 && o2);
+
+    // Accept Order 1 -> stock drops 5 -> 2
+    const acc1 = await reqJson(base, `/api/orders/${o1.id}/status`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ status: 'accepted' })
+    });
+    assert.strictEqual(acc1.status, 200);
+
+    let prods = (await reqJson(base, '/api/products', { headers: { authorization: 'Bearer ' + restTok } })).body.products;
+    assert.strictEqual(prods.find(p => p.id === biryId).stock_qty, 2);
+
+    // Accept Order 2 (needs 3, only 2 left) -> MUST return 409 Conflict!
+    const acc2 = await reqJson(base, `/api/orders/${o2.id}/status`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ status: 'accepted' })
+    });
+    assert.strictEqual(acc2.status, 409, `Oversold order must return 409, got ${acc2.status}`);
+
+    // Cancel Order 1 -> restores stock 2 -> 5!
+    const can1 = await reqJson(base, `/api/orders/${o1.id}/status`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ status: 'cancelled' })
+    });
+    assert.strictEqual(can1.status, 200);
+
+    prods = (await reqJson(base, '/api/products', { headers: { authorization: 'Bearer ' + restTok } })).body.products;
+    assert.strictEqual(prods.find(p => p.id === biryId).stock_qty, 5, 'Cancelling accepted order must restore stock');
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });
