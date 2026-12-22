@@ -477,7 +477,7 @@
               <h2>Available Industry Themes</h2>
               <div id="saThemesGrid" class="theme-grid"></div>
             </div>
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Default Theme by Business Category</h2>
               <div id="saCategoryThemeMap" class="list"></div>
               <label style="margin-top:10px">Default Color Mode for New Businesses</label>
@@ -556,7 +556,7 @@
               <h2>7-Day Message Traffic</h2>
               <div id="overviewTrendChart" class="chart-box"></div>
             </div>
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Quick Send & WhatsApp Status</h2>
               <p class="muted" id="ovWaStatusText">Checking connection...</p>
               <label>Recipient Phone</label><input id="qsTo" placeholder="919876543210" />
@@ -660,7 +660,7 @@
             <div class="kanban" id="leadsKanban"></div>
           </div>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Add Staff Follow-up Task</h2>
               <label>Task Title</label><input id="taskTitle" placeholder="Call patient for confirmation" />
               <label>Phone</label><input id="taskPhone" placeholder="919876543210" />
@@ -739,7 +739,7 @@
           <h1 class="page-title">Products / Restaurant Menu</h1>
           <p class="page-sub">Manage items manually or upload a menu PDF for extraction, human review, and owner approval.</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2 id="prdFormTitle">Add / Update Menu Item</h2>
               <input id="prdId" type="hidden" />
               <label>Item Name</label><input id="prdName" placeholder="Paneer Butter Masala" />
@@ -785,7 +785,7 @@
           <h1 class="page-title">FAQ Knowledge Base</h1>
           <p class="page-sub">Rule-based instant answers across English, Hinglish, Hindi, and Benglish.</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Add / Edit FAQ</h2>
               <label>Question</label><input id="faqQ" placeholder="What are your clinic hours?" />
               <label>Answer</label><textarea id="faqA" placeholder="We are open Mon-Sat 10 AM to 7 PM."></textarea>
@@ -804,7 +804,7 @@
           <h1 class="page-title">Rate Lists</h1>
           <p class="page-sub">Configured service charges & pricing shared automatically when customers ask for rates or fees.</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Add Rate List Item</h2>
               <label>Service / Product Name</label><input id="rlName" placeholder="Dental Scaling & Polishing" />
               <label>Price (INR)</label><input id="rlPrice" placeholder="800" />
@@ -822,7 +822,7 @@
           <h1 class="page-title">Campaigns</h1>
           <p class="page-sub">Rate-limited segmented WhatsApp broadcasts with delivery reporting.</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Launch Campaign</h2>
               <label>Campaign Name</label><input id="campName" placeholder="Festive Checkup Offer" />
               <label>Audience Filter</label>
@@ -843,7 +843,7 @@
           <h1 class="page-title">Templates</h1>
           <p class="page-sub">Reusable message templates supporting {{name}}, {{phone}}, and {{business}}.</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Save Template</h2>
               <label>Template Name</label><input id="tplName" placeholder="Appointment Follow-up" />
               <label>Message Text</label><textarea id="tplText" placeholder="Hi {{name}}, checking in from {{business}}..."></textarea>
@@ -858,7 +858,7 @@
           <h1 class="page-title">Automation Rules</h1>
           <p class="page-sub">Human-first rule engine: Welcome, Greeting, Keyword, and Fallback rules (no AI required).</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Business Type Preset</h2>
               <select id="presetSelect"></select>
               <label><input id="keepExistingPreset" type="checkbox" checked /> Keep existing custom rules</label>
@@ -878,7 +878,7 @@
           <h1 class="page-title">Staff & Access Control</h1>
           <p class="page-sub">Create Business Admin, Staff, and Viewer accounts scoped strictly to this business.</p>
           <div class="grid">
-            <div class="card span5">
+            <div id="staffCreateCard" class="card span5">
               <h2>Add Team Member</h2>
               <label>Full Name</label><input id="stfName" placeholder="Dr. Priya Sharma" />
               <label>Email</label><input id="stfEmail" type="email" placeholder="priya@clinic.com" />
@@ -907,7 +907,7 @@
           <h1 class="page-title">Business Settings</h1>
           <p class="page-sub">Configure business identity, address, slot schedule, optional AI escalation, and Google Sheets/Webhooks.</p>
           <div class="grid">
-            <div class="card span6 card-accent">
+            <div class="card span6 card-accent biz-config-card">
               <h2>Brand &amp; Industry Theme Customization</h2>
               <p class="muted">Customize your business logo, display name, theme preset, colors, and Light/Dark preference.</p>
               <label>Business Display Name</label><input id="thmDisplayName" placeholder="e.g. Shivam Restaurant" />
@@ -933,7 +933,7 @@
               </div>
             </div>
 
-            <div class="card span6">
+            <div class="card span6 biz-config-card">
               <h2>Business Profile &amp; Bot Identity</h2>
               <label>Business Name</label><input id="setBizName" />
               <label>Bot Name</label><input id="setBotName" />
@@ -944,7 +944,7 @@
               <button onclick="saveGeneralSettings()">Save Profile & Bot Identity</button>
             </div>
 
-            <div class="card span6">
+            <div class="card span6 biz-config-card">
               <h2>Timezone & Slot Planner</h2>
               <label>Slot Preset</label>
               <div class="btn-row" style="margin-bottom:10px">
@@ -963,7 +963,7 @@
               <button onclick="saveSlotSettings()">Save Slots</button>
             </div>
 
-            <div class="card span6">
+            <div class="card span6 biz-config-card">
               <h2>Optional AI Escalation (Complex Queries Only)</h2>
               <p class="muted">Default operation is 100% rule-based. Enable AI only if you want fallback assistance for complex queries.</p>
               <label><input id="setAiEnabled" type="checkbox" /> Enable Optional AI Fallback</label>
@@ -974,7 +974,7 @@
               <button onclick="saveAiSettings()">Save AI Settings</button>
             </div>
 
-            <div class="card span6">
+            <div class="card span6 biz-config-card">
               <h2>Integrations & Google Sheets Easy Sync</h2>
               <label>Google Sheets Webhook</label><input id="intSheets" placeholder="https://script.google.com/..." />
               <label>Zapier Webhook</label><input id="intZapier" placeholder="https://hooks.zapier.com/..." />

@@ -432,6 +432,12 @@ router.put('/businesses/:id', async (req, res) => {
       businessType,
       businessAddress: address,
       timezone,
+      ...(req.body?.botName !== undefined ? { botName: String(req.body.botName || '').trim() } : {}),
+      ...(req.body?.googleMapsLink !== undefined ? { googleMapsLink: String(req.body.googleMapsLink || '').trim() } : {}),
+      ...(req.body?.introText !== undefined ? { introText: String(req.body.introText || '').trim() } : {}),
+      ...(req.body?.botIntroEnabled !== undefined ? { botIntroEnabled: !!req.body.botIntroEnabled } : {}),
+      ...(req.body?.slotsEnabled !== undefined ? { slotsEnabled: !!req.body.slotsEnabled } : {}),
+      ...(req.body?.aiEnabled !== undefined ? { aiEnabled: !!req.body.aiEnabled } : {}),
       theme: {
         ...(currentSettings.theme || {}),
         themeId: nextThemeId,

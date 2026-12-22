@@ -302,8 +302,14 @@ async function handleGoogleCredentialCallback(response) {
     }
     state.token = d.token;
     state.apiKey = '';
+    state.tenantId = '';
+    state.adminAccessSessionId = '';
+    state.adminAccessSession = null;
     localStorage.setItem('bm_token', d.token);
     localStorage.removeItem('bm_api_key');
+    localStorage.removeItem('bm_tenant_id');
+    localStorage.removeItem('bm_admin_access_id');
+    localStorage.removeItem('bm_section');
     await bootAuthenticatedApp();
   } catch (err) {
     document.getElementById('authError').textContent = err.message;
@@ -406,8 +412,14 @@ async function handleOtpVerify(e) {
     }
     state.token = d.token;
     state.apiKey = '';
+    state.tenantId = '';
+    state.adminAccessSessionId = '';
+    state.adminAccessSession = null;
     localStorage.setItem('bm_token', d.token);
     localStorage.removeItem('bm_api_key');
+    localStorage.removeItem('bm_tenant_id');
+    localStorage.removeItem('bm_admin_access_id');
+    localStorage.removeItem('bm_section');
     document.getElementById('otpMfaGroup')?.classList.add('hidden');
     await bootAuthenticatedApp();
   } catch (err) {
@@ -436,8 +448,14 @@ async function handleLogin(e) {
     }
     state.token = d.token;
     state.apiKey = '';
+    state.tenantId = '';
+    state.adminAccessSessionId = '';
+    state.adminAccessSession = null;
     localStorage.setItem('bm_token', d.token);
     localStorage.removeItem('bm_api_key');
+    localStorage.removeItem('bm_tenant_id');
+    localStorage.removeItem('bm_admin_access_id');
+    localStorage.removeItem('bm_section');
     document.getElementById('loginMfaGroup').classList.add('hidden');
     if (document.getElementById('loginMfaCode')) document.getElementById('loginMfaCode').value = '';
     await bootAuthenticatedApp();
@@ -589,14 +607,25 @@ async function bootAuthenticatedApp() {
   document.getElementById('userSummaryRole').textContent = state.user.role === 'viewer'
     ? 'VIEWER (READ-ONLY)'
     : String(state.user.role || '').toUpperCase();
-  document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
-  document.getElementById('activeBizType').textContent = state.business?.businessType || 'saas';
-
   const isSA = state.user.role === 'super_admin';
-  document.getElementById('superAdminNavGroup').classList.toggle('hidden', !isSA);
-  document.getElementById('superAdminTenantPicker').classList.toggle('hidden', !isSA);
+  const isOwner = state.user.role === 'business_admin';
+  const isPlatformOnly = isSA && !state.adminAccessSession;
 
-  // Respect enabled business modules in navigation (Super Admin sees all)
+  if (isPlatformOnly) {
+    state.tenantId = '';
+    localStorage.removeItem('bm_tenant_id');
+    document.getElementById('activeBizName').textContent = 'BOT MAHARAJ';
+    document.getElementById('activeBizType').textContent = 'Super Admin';
+  } else {
+    document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
+    document.getElementById('activeBizType').textContent = state.business?.businessType || 'saas';
+  }
+
+  document.getElementById('superAdminNavGroup').classList.toggle('hidden', !isSA);
+  document.getElementById('businessNavWrapper')?.classList.toggle('hidden', isPlatformOnly);
+  document.getElementById('superAdminTenantPicker').classList.toggle('hidden', true);
+
+  // Respect enabled business modules and role rules in navigation
   document.querySelectorAll('#sidebarNav .nav-btn[data-module]').forEach(btn => {
     const mod = btn.getAttribute('data-module');
     const visible = isSA || state.modules[mod] !== false;
@@ -611,23 +640,15 @@ async function bootAuthenticatedApp() {
   applyNavGroupStates();
 
   if (isSA) {
-    const hadSavedTenant = !!state.tenantId;
-    await loadSuperAdminTenantPicker();
-    if (state.tenantId && state.tenantId !== state.business?.id) {
-      try {
-        const refreshed = await api('/api/auth/me');
-        state.business = refreshed.business;
-        state.modules = refreshed.modules || {};
-        state.theme = refreshed.theme || state.theme;
-        document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
-        document.getElementById('activeBizType').textContent = state.business?.businessType || 'saas';
-      } catch (_) {}
+    if (isPlatformOnly) {
+      applyThemeTokens(state.theme, null, true);
+      const savedSec = localStorage.getItem('bm_section');
+      const safeSaSec = savedSec && isPlatformSec(savedSec) ? (savedSec === 'superadmin' ? 'sa-overview' : savedSec) : 'sa-overview';
+      navigate(safeSaSec);
+    } else {
+      await loadSuperAdminTenantPicker();
+      navigate('overview');
     }
-    const savedSec = localStorage.getItem('bm_section');
-    let targetSec = savedSec || (!hadSavedTenant ? 'sa-overview' : state.currentSection);
-    if (targetSec === 'superadmin') targetSec = 'sa-overview';
-    if (state.adminAccessSession && isPlatformSec(targetSec)) targetSec = 'overview';
-    navigate(targetSec);
   } else {
     state.tenantId = state.business?.id || '';
     localStorage.removeItem('bm_tenant_id');
@@ -637,7 +658,7 @@ async function bootAuthenticatedApp() {
     navigate(safeSec);
   }
   loadWaBadge();
-  if (state.user.mustResetPassword && !sessionStorage.getItem('bm_pw_prompt_seen_' + state.user.id)) {
+  if (state.user.mustResetPassword && (isSA || isOwner) && !sessionStorage.getItem('bm_pw_prompt_seen_' + state.user.id)) {
     sessionStorage.setItem('bm_pw_prompt_seen_' + state.user.id, '1');
     openForcePasswordUpdateModal();
   }
@@ -753,6 +774,12 @@ function toggleNavGroup(groupId, btnEl) {
 
 function navigate(section, btnEl) {
   if (section === 'superadmin') section = 'sa-overview';
+  if (state.user?.role === 'super_admin' && !state.adminAccessSession && !isPlatformSec(section)) {
+    section = 'sa-overview';
+  }
+  if (state.user && state.user.role !== 'super_admin' && isPlatformSec(section)) {
+    section = 'overview';
+  }
   state.currentSection = section;
   localStorage.setItem('bm_section', section);
   document.querySelectorAll('.section-view').forEach(s => s.classList.add('hidden'));
@@ -819,8 +846,13 @@ async function refreshCurrentSection() {
 
 async function loadWaBadge() {
   try {
-    const s = await api('/api/status');
     const b = document.getElementById('topWaBadge');
+    if (state.user?.role === 'super_admin' && !state.adminAccessSession) {
+      b.textContent = 'Platform Control';
+      b.className = 'pill ok';
+      return;
+    }
+    const s = await api('/api/status');
     b.textContent = 'WA: ' + s.connection;
     b.className = 'pill ' + (s.connection === 'open' ? 'ok' : (s.connection === 'qr' ? 'qr' : 'bad'));
   } catch (_) {}
@@ -920,9 +952,8 @@ async function loadSaBusinesses() {
       <td>
         <div class="btn-row">
           <button class="small" onclick="openSaBusinessProfileModal('${esc(b.id)}','overview')">View / Edit</button>
-          <button class="small outline" onclick="openSaBusinessProfileModal('${esc(b.id)}','owner')">Owner</button>
+          <button class="small outline" onclick="openSaBusinessProfileModal('${esc(b.id)}','owner')">Owner / Password</button>
           <button class="small secondary" onclick="openSaBusinessProfileModal('${esc(b.id)}','modules')">Modules</button>
-          <button class="small outline" onclick="startAdminAccessSession('${esc(b.id)}')">Enter Business</button>
           ${b.status === 'active'
             ? `<button class="small danger" onclick="saSuspendBusinessPrompt('${esc(b.id)}','${esc(b.name)}')">Suspend</button>`
             : `<button class="small success" onclick="saActivateBusiness('${esc(b.id)}')">Activate</button>`}
@@ -1085,11 +1116,15 @@ function renderSaBusinessProfileModal() {
             <option value="inactive" ${b.status === 'inactive' ? 'selected' : ''}>Inactive</option>
           </select>
           <label>Description</label><textarea id="bpDesc">${esc(b.description || '')}</textarea>
+          <label>Bot Display Name</label><input id="bpBotName" value="${esc(b.settings?.botName || '')}" placeholder="e.g. BOT MAHARAJ Assistant" />
+          <label>Google Maps Link</label><input id="bpMapsLink" value="${esc(b.settings?.googleMapsLink || '')}" placeholder="https://maps.google.com/..." />
+          <label>Custom Intro Text</label><input id="bpIntroText" value="${esc(b.settings?.introText || '')}" />
+          <label><input id="bpIntroEnabled" type="checkbox" ${b.settings?.botIntroEnabled !== false ? 'checked' : ''} /> Enable Bot Intro</label>
+          <label><input id="bpAiEnabled" type="checkbox" ${b.settings?.aiEnabled ? 'checked' : ''} /> Enable Optional AI Fallback</label>
         </div>
       </div>
       <div class="btn-row" style="margin-top:10px">
-        <button onclick="saveSaBusinessProfileOverview('${esc(b.id)}')">Save Business Profile</button>
-        <button class="outline" onclick="startAdminAccessSession('${esc(b.id)}');closeModal()">Start Audited Admin Access Session</button>
+        <button onclick="saveSaBusinessProfileOverview('${esc(b.id)}')">Save Business Profile &amp; Settings</button>
       </div>
       <div class="item" style="margin-top:14px">
         <strong>Database Metrics:</strong> ${p.counts.contacts} contacts · ${p.counts.messages} messages · ${p.counts.orders} orders · ${p.counts.appointments} appointments · ${p.counts.bookings} bookings
@@ -1236,10 +1271,15 @@ async function saveSaBusinessProfileOverview(bizId) {
         address: document.getElementById('bpAddr').value.trim(),
         timezone: document.getElementById('bpTz').value.trim(),
         status: document.getElementById('bpStatus').value,
-        description: document.getElementById('bpDesc').value.trim()
+        description: document.getElementById('bpDesc').value.trim(),
+        botName: document.getElementById('bpBotName')?.value?.trim(),
+        googleMapsLink: document.getElementById('bpMapsLink')?.value?.trim(),
+        introText: document.getElementById('bpIntroText')?.value?.trim(),
+        botIntroEnabled: document.getElementById('bpIntroEnabled')?.checked,
+        aiEnabled: document.getElementById('bpAiEnabled')?.checked
       })
     });
-    toast('Business profile updated');
+    toast('Business profile & settings updated');
     await loadSuperAdminTenantPicker();
     await openSaBusinessProfileModal(bizId, 'overview');
     if (state.currentSection === 'sa-businesses') await loadSaBusinesses();
@@ -1817,12 +1857,17 @@ async function renderAccountSecurityBox(targetId) {
         ${gLinked ? `<button class="small danger" type="button" onclick="unlinkOwnGoogle('${targetId}')">Disconnect Google</button>` : `<span class="pill">${state.authProviders?.googleEnabled ? 'Ready on Sign-In' : 'Set GOOGLE_CLIENT_ID to enable'}</span>`}
       </div>
     </div>
+    ${['super_admin', 'business_admin'].includes(state.user?.role) ? `
     <div class="item">
       <strong>Change Account Password</strong>
       <label>Current Password</label><input id="${targetId}_curPw" type="password" />
       <label>New Password (min 8 chars)</label><input id="${targetId}_newPw" type="password" />
       <button class="small" type="button" onclick="changeOwnPassword('${targetId}')">Update Password</button>
-    </div>
+    </div>` : `
+    <div class="item">
+      <strong>Password Management</strong>
+      <div class="muted">Password edits are restricted to the Business Owner or Super Admin. Contact your administrator to reset your password.</div>
+    </div>`}
     <div class="item">
       <div class="item-head">
         <div><strong>Multi-Factor Authentication (TOTP Authenticator)</strong><div class="muted">Status: ${mfaOn ? 'Enabled' : 'Disabled'}</div></div>
@@ -2789,16 +2834,55 @@ async function addKeywordRule() {
 
 // === STAFF & ANALYTICS ===
 async function loadStaff() {
+  const canManage = ['business_admin', 'super_admin'].includes(state.user?.role);
+  const addCard = document.getElementById('staffCreateCard');
+  if (addCard) addCard.classList.toggle('hidden', !canManage);
   const r = await api('/api/staff');
   document.getElementById('staffList').innerHTML = (r.staff || []).map(u => `
     <div class="item">
       <div class="item-head">
         <div><strong>${esc(u.name)}</strong> <span class="pill">${esc(u.role_key)}</span> <span class="pill ${u.active ? 'active' : 'inactive'}">${u.active ? 'Active' : 'Disabled'}</span></div>
-        <button class="small ${u.active ? 'danger' : 'success'}" onclick="toggleStaffActive('${esc(u.id)}', ${!u.active})">${u.active ? 'Disable' : 'Enable'}</button>
+        ${canManage ? `
+          <div class="btn-row">
+            ${u.role_key !== 'super_admin' ? `<button class="small outline" onclick="openOwnerResetStaffPasswordModal('${esc(u.id)}','${esc(u.name)}','${esc(u.email)}')">Reset Password</button>` : ''}
+            <button class="small ${u.active ? 'danger' : 'success'}" onclick="toggleStaffActive('${esc(u.id)}', ${!u.active})">${u.active ? 'Disable' : 'Enable'}</button>
+          </div>
+        ` : ''}
       </div>
       <div class="muted">${esc(u.email)}</div>
     </div>
   `).join('') || '<div class="empty-state">No staff accounts created yet.</div>';
+}
+
+function openOwnerResetStaffPasswordModal(userId, name, email) {
+  const bd = document.getElementById('modalBackdrop');
+  const card = document.getElementById('modalCard');
+  card.className = 'modal-card';
+  card.innerHTML = `
+    <h2>Edit / Reset Team Password</h2>
+    <p class="muted">User: <strong>${esc(name)}</strong> (${esc(email)}). Only Business Owner or Super Admin can edit passwords.</p>
+    <label>New Password (min 8 chars)</label>
+    <input id="mOwnerStaffNewPw" type="password" minlength="8" placeholder="Enter new password" />
+    <label><input id="mOwnerStaffRevoke" type="checkbox" checked /> Revoke active sessions immediately</label>
+    <div class="btn-row" style="justify-content:flex-end;margin-top:14px">
+      <button class="secondary" onclick="closeModal()">Cancel</button>
+      <button onclick="submitOwnerResetStaffPassword('${esc(userId)}')">Update Password</button>
+    </div>
+  `;
+  bd.classList.remove('hidden');
+}
+
+async function submitOwnerResetStaffPassword(userId) {
+  try {
+    const newPassword = document.getElementById('mOwnerStaffNewPw').value;
+    const revokeSessions = document.getElementById('mOwnerStaffRevoke').checked;
+    await api(`/api/staff/${userId}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword, revokeSessions })
+    });
+    closeModal();
+    toast('Team member password updated');
+  } catch (err) { toast(err.message, true); }
 }
 
 async function createStaff() {
@@ -2855,31 +2939,37 @@ async function loadAnalyticsSection() {
 
 // === SETTINGS & BRAND CUSTOMIZATION ===
 async function loadSettingsSection() {
-  const [sRes, iRes, tRes] = await Promise.all([api('/api/settings'), api('/api/integrations'), api('/api/themes')]);
-  const s = sRes.settings || {};
-  document.getElementById('setBizName').value = s.businessName || '';
-  document.getElementById('setBotName').value = s.botName || '';
-  document.getElementById('setAddress').value = s.businessAddress || '';
-  document.getElementById('setMaps').value = s.googleMapsLink || '';
-  document.getElementById('setIntro').value = s.introText || '';
-  document.getElementById('setIntroEnabled').checked = s.botIntroEnabled !== false;
-  document.getElementById('setSlotsEnabled').checked = s.slotsEnabled !== false;
-  document.getElementById('setTimezone').value = s.timezone || 'Asia/Kolkata';
-  document.getElementById('setSlotsWd').value = (s.availableSlotsWeekday || []).join('\n');
-  document.getElementById('setSlotsWe').value = (s.availableSlotsWeekend || []).join('\n');
-  document.getElementById('setAiEnabled').checked = !!s.aiEnabled;
-  document.getElementById('setAiProvider').value = s.aiProvider || '';
-  document.getElementById('setAiModel').value = s.aiModel || '';
+  const isOwnerOrSa = ['business_admin', 'super_admin'].includes(state.user?.role);
+  document.querySelectorAll('#sec-settings .biz-config-card').forEach(el => {
+    el.classList.toggle('hidden', !isOwnerOrSa);
+  });
+  if (isOwnerOrSa) {
+    const [sRes, iRes, tRes] = await Promise.all([api('/api/settings'), api('/api/integrations'), api('/api/themes')]);
+    const s = sRes.settings || {};
+    document.getElementById('setBizName').value = s.businessName || '';
+    document.getElementById('setBotName').value = s.botName || '';
+    document.getElementById('setAddress').value = s.businessAddress || '';
+    document.getElementById('setMaps').value = s.googleMapsLink || '';
+    document.getElementById('setIntro').value = s.introText || '';
+    document.getElementById('setIntroEnabled').checked = s.botIntroEnabled !== false;
+    document.getElementById('setSlotsEnabled').checked = s.slotsEnabled !== false;
+    document.getElementById('setTimezone').value = s.timezone || 'Asia/Kolkata';
+    document.getElementById('setSlotsWd').value = (s.availableSlotsWeekday || []).join('\n');
+    document.getElementById('setSlotsWe').value = (s.availableSlotsWeekend || []).join('\n');
+    document.getElementById('setAiEnabled').checked = !!s.aiEnabled;
+    document.getElementById('setAiProvider').value = s.aiProvider || '';
+    document.getElementById('setAiModel').value = s.aiModel || '';
 
-  const i = iRes.integrations || {};
-  document.getElementById('intSheets').value = i.googleSheetsWebhook || '';
-  document.getElementById('intZapier').value = i.zapierWebhook || '';
-  document.getElementById('intMake').value = i.makeWebhook || '';
+    const i = iRes.integrations || {};
+    document.getElementById('intSheets').value = i.googleSheetsWebhook || '';
+    document.getElementById('intZapier').value = i.zapierWebhook || '';
+    document.getElementById('intMake').value = i.makeWebhook || '';
 
-  // Load Brand & Theme Form
-  state.availableThemes = tRes.availableThemes || state.availableThemes;
-  state.theme = tRes.theme || state.theme;
-  populateThemeForm(state.theme);
+    // Load Brand & Theme Form
+    state.availableThemes = tRes.availableThemes || state.availableThemes;
+    state.theme = tRes.theme || state.theme;
+    populateThemeForm(state.theme);
+  }
   await renderAccountSecurityBox('bizSecurityBox');
 }
 

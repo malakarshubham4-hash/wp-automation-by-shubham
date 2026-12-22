@@ -1090,6 +1090,9 @@ router.get('/me', requireAuth, async (req, res) => {
 });
 
 router.put('/password', requireAuth, async (req, res) => {
+  if (!['super_admin', 'business_admin'].includes(req.auth.role)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden: only Business Owner or Super Admin can edit passwords' });
+  }
   if (!req.auth.userId) {
     return res.status(400).json({ ok: false, error: 'Password change only supported for user accounts' });
   }

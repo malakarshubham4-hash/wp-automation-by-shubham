@@ -66,27 +66,36 @@ router.post('/', requireRole('business_admin'), async (req, res) => {
 
 router.put('/:id', requireRole('business_admin'), async (req, res) => {
   const target = await db.query(
-    'SELECT id, role_key, active FROM users WHERE id = $1 AND business_id = $2 AND deleted_at IS NULL',
+    "SELECT id, email, role_key, active FROM users WHERE id = $1 AND business_id = $2 AND role_key <> 'super_admin' AND deleted_at IS NULL",
     [req.params.id, req.tenantId]
   );
   if (!target.rows.length) return res.status(404).json({ ok: false, error: 'Staff member not found' });
 
   const nextRole = req.body?.role && ['staff', 'viewer', 'business_admin'].includes(req.body.role) ? req.body.role : null;
   const nextActive = req.body?.active !== undefined ? !!req.body.active : target.rows[0].active;
-  const bumpTv = !nextActive || (nextRole && nextRole !== target.rows[0].role_key) ? 1 : 0;
+  const newPassword = req.body?.password !== undefined && req.body?.password !== '' ? String(req.body.password) : null;
+  if (newPassword !== null && newPassword.length < 8) {
+    return res.status(400).json({ ok: false, error: 'New password must be at least 8 characters' });
+  }
+  const passHash = newPassword ? await bcrypt.hash(newPassword, 10) : null;
+  const bumpTv = !nextActive || !!passHash || (nextRole && nextRole !== target.rows[0].role_key) ? 1 : 0;
 
   const upd = await db.query(
     `UPDATE users SET
       name = COALESCE($3, name),
       role_key = COALESCE($4, role_key),
       active = COALESCE($5, active),
+      password_hash = COALESCE($7, password_hash),
+      must_reset_password = CASE WHEN $7 IS NOT NULL THEN FALSE ELSE must_reset_password END,
+      failed_login_attempts = CASE WHEN $7 IS NOT NULL THEN 0 ELSE failed_login_attempts END,
+      locked_until = CASE WHEN $7 IS NOT NULL THEN NULL ELSE locked_until END,
       token_version = token_version + $6,
       updated_at = NOW()
      WHERE id = $1 AND business_id = $2
      RETURNING id, email, login_id, name, role_key, active`,
-    [req.params.id, req.tenantId, req.body?.name ?? null, nextRole, req.body?.active !== undefined ? !!req.body.active : null, bumpTv]
+    [req.params.id, req.tenantId, req.body?.name ?? null, nextRole, req.body?.active !== undefined ? !!req.body.active : null, bumpTv, passHash]
   );
-  if (!nextActive) {
+  if (!nextActive || passHash) {
     await db.query('UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [req.params.id]);
   }
   await repo.writeAuditLog({
@@ -94,13 +103,66 @@ router.put('/:id', requireRole('business_admin'), async (req, res) => {
     userId: req.auth.userId,
     userEmail: req.auth.email,
     userRole: req.auth.role,
-    action: 'staff.update',
+    action: passHash ? 'staff.password_reset' : 'staff.update',
     resourceType: 'user',
     resourceId: req.params.id,
-    details: { role: nextRole, active: nextActive },
+    details: { role: nextRole, active: nextActive, passwordUpdated: !!passHash },
     ipAddress: req.ip
   });
   return res.json({ ok: true, user: upd.rows[0] });
+});
+
+router.post('/:id/reset-password', requireRole('business_admin'), async (req, res) => {
+  try {
+    const targetRes = await db.query(
+      "SELECT id, email, name, role_key FROM users WHERE id = $1 AND business_id = $2 AND role_key <> 'super_admin' AND deleted_at IS NULL",
+      [req.params.id, req.tenantId]
+    );
+    const target = targetRes.rows[0];
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'Staff member not found in this business' });
+    }
+
+    const newPassword = String(req.body?.newPassword || '');
+    if (newPassword.length < 8) {
+      return res.status(400).json({ ok: false, error: 'New password must be at least 8 characters' });
+    }
+    const revokeSessions = req.body?.revokeSessions !== false;
+    const hash = await bcrypt.hash(newPassword, 10);
+
+    await db.withTransaction(async tx => {
+      await tx.query(
+        `UPDATE users SET
+           password_hash = $2,
+           must_reset_password = $3,
+           failed_login_attempts = 0,
+           locked_until = NULL,
+           token_version = token_version + $4,
+           updated_at = NOW()
+         WHERE id = $1 AND business_id = $5`,
+        [target.id, hash, req.body?.requireChangeOnLogin === true, revokeSessions ? 1 : 0, req.tenantId]
+      );
+      if (revokeSessions) {
+        await tx.query('UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [target.id]);
+      }
+    });
+
+    await repo.writeAuditLog({
+      businessId: req.tenantId,
+      userId: req.auth.userId,
+      userEmail: req.auth.email,
+      userRole: req.auth.role,
+      action: 'staff.password_reset',
+      resourceType: 'user',
+      resourceId: target.id,
+      details: { targetEmail: target.email, revokeSessions },
+      ipAddress: req.ip
+    });
+
+    return res.json({ ok: true, message: 'Password updated cleanly', revokeSessions });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 module.exports = router;

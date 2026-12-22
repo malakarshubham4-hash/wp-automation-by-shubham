@@ -497,6 +497,78 @@ async function runQaSuite() {
     }
   });
 
+  await qaCase('QA-15: Password edit RBAC (Only Super Admin & Owner can edit passwords + Owner staff reset)', async () => {
+    // 1. Owner adds a staff user
+    const stfAdd = await reqJson(base, '/api/staff', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ name: 'Waiter Raju', email: 'raju@qa.test', password: 'WaiterPass!123', role: 'staff' })
+    });
+    assert.strictEqual(stfAdd.status, 201);
+    const staffId = stfAdd.body.user.id;
+
+    // 2. Staff signs in
+    const stfLogin1 = await reqJson(base, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'raju@qa.test', password: 'WaiterPass!123' })
+    });
+    assert.strictEqual(stfLogin1.status, 200);
+    const staffToken1 = stfLogin1.body.token;
+
+    // 3. Staff cannot change own password or reset another user's password (403)
+    const stfSelfPw = await reqJson(base, '/api/auth/password', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + staffToken1 },
+      body: JSON.stringify({ currentPassword: 'WaiterPass!123', newPassword: 'HackedPass!999' })
+    });
+    assert.strictEqual(stfSelfPw.status, 403);
+
+    const stfResetOther = await reqJson(base, `/api/staff/${staffId}/reset-password`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + staffToken1 },
+      body: JSON.stringify({ newPassword: 'HackedPass!999' })
+    });
+    assert.strictEqual(stfResetOther.status, 403);
+
+    // Cross-tenant Owner cannot reset Restaurant staff password
+    const crossReset = await reqJson(base, `/api/staff/${staffId}/reset-password`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + dentalTok },
+      body: JSON.stringify({ newPassword: 'CrossPass!999' })
+    });
+    assert.strictEqual(crossReset.status, 404);
+
+    // 4. Owner resets Staff password cleanly and revokes old session
+    const ownerReset = await reqJson(base, `/api/staff/${staffId}/reset-password`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + restTok },
+      body: JSON.stringify({ newPassword: 'OwnerSet!456', revokeSessions: true })
+    });
+    assert.strictEqual(ownerReset.status, 200);
+
+    const oldTokCheck = await reqJson(base, '/api/auth/me', {
+      headers: { authorization: 'Bearer ' + staffToken1 }
+    });
+    assert.strictEqual(oldTokCheck.status, 401);
+
+    const stfLogin2 = await reqJson(base, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'raju@qa.test', password: 'OwnerSet!456' })
+    });
+    assert.strictEqual(stfLogin2.status, 200);
+
+    // 5. Super Admin updates business settings directly from Super Admin API without logging into restaurant dashboard
+    const saBizUpd = await reqJson(base, `/api/superadmin/businesses/${restBiz}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+      body: JSON.stringify({ botName: 'QA Bistro Maharaja' })
+    });
+    assert.strictEqual(saBizUpd.status, 200);
+    assert.strictEqual(saBizUpd.body.business.settings.botName, 'QA Bistro Maharaja');
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });
