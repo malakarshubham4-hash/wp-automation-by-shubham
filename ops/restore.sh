@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Automated BOT MAHARAJ Restore Script
-# Usage: ./ops/restore.sh /var/backups/bot-maharaj/20261205T020000Z
+# Automated ReplySetu Restore Script
+# Usage: ./ops/restore.sh /var/backups/replysetu/20261205T020000Z
 
 BACKUP_DIR="${1:-}"
-DATA_DIR="${DATA_DIR:-/var/lib/bot-maharaj}"
+DATA_DIR="${DATA_DIR:-/var/lib/replysetu}"
 DATABASE_URL="${DATABASE_URL:-}"
 
 if [ -z "${BACKUP_DIR}" ] || [ ! -d "${BACKUP_DIR}" ]; then
@@ -30,4 +30,4 @@ if [ -f "${BACKUP_DIR}/wa-auth.tar.gz" ]; then
   tar -xzf "${BACKUP_DIR}/wa-auth.tar.gz" -C "${DATA_DIR}"
 fi
 
-echo "Restore complete from ${BACKUP_DIR}. Restart BOT MAHARAJ service now."
+echo "Restore complete from ${BACKUP_DIR}. Restart ReplySetu service now."

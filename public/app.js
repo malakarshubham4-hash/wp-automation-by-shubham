@@ -55,7 +55,7 @@ function applyThemeTokens(resolvedTheme, overrideMode = null, isPlatformSection 
     ? {
         themeId: 'platform',
         mode: overrideMode || 'dark',
-        displayName: 'BOT MAHARAJ',
+        displayName: 'ReplySetu',
         logoUrl: '',
         customColors: {},
         theme: (state.availableThemes || []).find(t => t.id === 'platform') || resolvedTheme?.theme
@@ -97,18 +97,18 @@ function applyThemeTokens(resolvedTheme, overrideMode = null, isPlatformSection 
   root.setProperty('--bm-font', active.theme.fontFamily || "'Inter', system-ui, sans-serif");
   root.setProperty('--bm-shadow', effectiveMode === 'dark' ? '0 14px 34px rgba(0,0,0,0.45)' : '0 8px 24px rgba(15,23,42,0.06)');
 
-  // Brand Separation: Super Admin platform sections use the official BOT MAHARAJ emblem;
+  // Brand Separation: Super Admin platform sections use the official ReplySetu emblem;
   // Business workspaces display the Business Name + Business Logo/Industry Icon!
   const emblemEl = document.getElementById('sidebarBrandEmblem');
   const titleEl = document.getElementById('sidebarBrandTitle');
   const tagEl = document.getElementById('sidebarBrandTagline');
   const topBadge = document.getElementById('topbarBrandBadge');
-  if (titleEl) titleEl.textContent = isPlatformSection ? 'BOT MAHARAJ' : (active.displayName || state.business?.name || 'Workspace');
+  if (titleEl) titleEl.textContent = isPlatformSection ? 'ReplySetu' : (active.displayName || state.business?.name || 'Workspace');
   if (tagEl) tagEl.textContent = isPlatformSection ? 'Aapka Business, Ab Smart!' : (active.theme?.name || state.business?.businessType || 'Business Suite');
   if (emblemEl) {
     if (isPlatformSection) {
       emblemEl.className = 'brand-emblem brand-logo-box';
-      emblemEl.innerHTML = `<img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />`;
+      emblemEl.innerHTML = `<img src="/assets/replysetu-logo-sm.png" alt="ReplySetu" />`;
     } else if (active.logoUrl) {
       emblemEl.className = 'brand-emblem brand-logo-box';
       emblemEl.innerHTML = `<img src="${esc(active.logoUrl)}" alt="${esc(active.displayName || 'Business Logo')}" />`;
@@ -121,7 +121,7 @@ function applyThemeTokens(resolvedTheme, overrideMode = null, isPlatformSection 
   if (topBadge) {
     if (isPlatformSection) {
       topBadge.className = 'topbar-brand-badge';
-      topBadge.innerHTML = `<img src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />`;
+      topBadge.innerHTML = `<img src="/assets/replysetu-logo-sm.png" alt="ReplySetu" />`;
     } else if (active.logoUrl) {
       topBadge.className = 'topbar-brand-badge';
       topBadge.innerHTML = `<img src="${esc(active.logoUrl)}" alt="Logo" />`;
@@ -614,7 +614,7 @@ async function bootAuthenticatedApp() {
   if (isPlatformOnly) {
     state.tenantId = '';
     localStorage.removeItem('bm_tenant_id');
-    document.getElementById('activeBizName').textContent = 'BOT MAHARAJ';
+    document.getElementById('activeBizName').textContent = 'ReplySetu';
     document.getElementById('activeBizType').textContent = 'Super Admin';
   } else {
     document.getElementById('activeBizName').textContent = state.theme?.displayName || state.business?.name || 'Platform';
@@ -961,7 +961,7 @@ async function loadSaBusinesses() {
         </div>
       </td>
     </tr>
-  `).join('') || `<tr><td colspan="7"><div class="empty-state"><img class="empty-logo" src="/assets/bot-maharaj-logo-sm.png" alt="BOT MAHARAJ" />No businesses match your current filters.</div></td></tr>`;
+  `).join('') || `<tr><td colspan="7"><div class="empty-state"><img class="empty-logo" src="/assets/replysetu-logo-sm.png" alt="ReplySetu" />No businesses match your current filters.</div></td></tr>`;
 
   const p = d.pagination || { page: 1, totalPages: 1, total: state.saBusinessesCache.length };
   document.getElementById('saBizPagination').innerHTML = `
@@ -1116,7 +1116,7 @@ function renderSaBusinessProfileModal() {
             <option value="inactive" ${b.status === 'inactive' ? 'selected' : ''}>Inactive</option>
           </select>
           <label>Description</label><textarea id="bpDesc">${esc(b.description || '')}</textarea>
-          <label>Bot Display Name</label><input id="bpBotName" value="${esc(b.settings?.botName || '')}" placeholder="e.g. BOT MAHARAJ Assistant" />
+          <label>Bot Display Name</label><input id="bpBotName" value="${esc(b.settings?.botName || '')}" placeholder="e.g. ReplySetu Assistant" />
           <label>Google Maps Link</label><input id="bpMapsLink" value="${esc(b.settings?.googleMapsLink || '')}" placeholder="https://maps.google.com/..." />
           <label>Custom Intro Text</label><input id="bpIntroText" value="${esc(b.settings?.introText || '')}" />
           <label><input id="bpIntroEnabled" type="checkbox" ${b.settings?.botIntroEnabled !== false ? 'checked' : ''} /> Enable Bot Intro</label>

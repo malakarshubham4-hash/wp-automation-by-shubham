@@ -1,25 +1,25 @@
 :root {
-  --bm-primary: #d4af37;
-  --bm-secondary: #f5d77a;
-  --bm-accent: #f5d77a;
-  --bm-bg: #070709;
-  --bm-bg-elev: #0e0e13;
-  --bm-surface: #13131a;
-  --bm-surface-hover: #191923;
-  --bm-text: #f5f2e9;
-  --bm-text-muted: #9b9689;
-  --bm-border: #27241e;
-  --bm-border-accent: rgba(212, 175, 55, 0.35);
+  --bm-primary: #38bdf8;
+  --bm-secondary: #0ea5e9;
+  --bm-accent: #22c55e;
+  --bm-bg: #060911;
+  --bm-bg-elev: #0b111d;
+  --bm-surface: #101827;
+  --bm-surface-hover: #162033;
+  --bm-text: #f1f5f9;
+  --bm-text-muted: #94a3b8;
+  --bm-border: #1e293b;
+  --bm-border-accent: rgba(56, 189, 248, 0.35);
   --bm-success: #22c55e;
   --bm-warning: #f59e0b;
   --bm-danger: #ef4444;
-  --bm-sidebar-bg: #0a0a0f;
-  --bm-sidebar-text: #f5f2e9;
-  --bm-sidebar-muted: #9b9689;
-  --bm-sidebar-active-bg: rgba(212, 175, 55, 0.2);
-  --bm-sidebar-active-text: #f5d77a;
-  --bm-header-bg: rgba(10, 10, 14, 0.9);
-  --bm-btn-text: #09090b;
+  --bm-sidebar-bg: #080d17;
+  --bm-sidebar-text: #f1f5f9;
+  --bm-sidebar-muted: #94a3b8;
+  --bm-sidebar-active-bg: rgba(56, 189, 248, 0.2);
+  --bm-sidebar-active-text: #38bdf8;
+  --bm-header-bg: rgba(8, 13, 23, 0.9);
+  --bm-btn-text: #06111d;
   --bm-font: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   --bm-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
 }
@@ -40,22 +40,22 @@ a:hover { text-decoration: underline; }
 
 .hidden { display: none !important; }
 
-/* Auth Screen (BOT MAHARAJ Platform Entry) */
+/* Auth Screen (ReplySetu Platform Entry) */
 .auth-shell {
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
-  background: radial-gradient(circle at 20% 18%, rgba(212, 175, 55, 0.16), transparent 45%),
-              radial-gradient(circle at 82% 82%, rgba(34, 197, 94, 0.1), transparent 42%),
-              #070709;
-  color: #f5f2e9;
+  background: radial-gradient(circle at 20% 18%, rgba(14, 165, 233, 0.18), transparent 45%),
+              radial-gradient(circle at 82% 82%, rgba(34, 197, 94, 0.12), transparent 42%),
+              #060911;
+  color: #f1f5f9;
 }
 .auth-card {
   width: 100%;
   max-width: 470px;
-  background: linear-gradient(180deg, #15151e 0%, #0d0d13 100%);
-  border: 1px solid rgba(212, 175, 55, 0.42);
+  background: linear-gradient(180deg, #101827 0%, #090e18 100%);
+  border: 1px solid rgba(56, 189, 248, 0.42);
   border-radius: 22px;
   padding: 28px;
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
@@ -70,11 +70,12 @@ a:hover { text-decoration: underline; }
 .auth-logo-wrap {
   width: 124px;
   height: 124px;
-  border-radius: 26px;
+  border-radius: 50%;
   background: #000000;
-  border: 1.5px solid rgba(212, 175, 55, 0.55);
-  box-shadow: 0 10px 30px rgba(212, 175, 55, 0.18), 0 0 24px rgba(22, 163, 74, 0.16);
-  padding: 6px;
+  border: 2px solid rgba(56, 189, 248, 0.58);
+  box-shadow: 0 10px 30px rgba(14, 165, 233, 0.24), 0 0 24px rgba(34, 197, 94, 0.18);
+  padding: 4px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -84,18 +85,19 @@ a:hover { text-decoration: underline; }
   width: 100%;
   height: 100%;
   object-fit: contain;
+  border-radius: 50%;
   display: block;
 }
 .auth-brand-title {
-  font-size: 22px;
+  font-size: 23px;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  color: #f5d77a;
+  letter-spacing: 0.04em;
+  color: #38bdf8;
   line-height: 1.15;
 }
 .auth-brand-tagline {
   font-size: 12px;
-  color: #c9c3b4;
+  color: #cbd5e1;
   margin-top: 4px;
 }
 .auth-card input, .auth-card select {
@@ -137,37 +139,38 @@ a:hover { text-decoration: underline; }
   color: var(--bm-sidebar-active-text);
 }
 .brand-emblem.brand-logo-box {
-  background: #000000;
-  border: 1px solid rgba(212, 175, 55, 0.52);
+  background: #020617;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  border-radius: 50%;
   padding: 2px;
 }
 .brand-emblem img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .topbar-brand-badge {
-  width: 34px; height: 34px; border-radius: 9px;
-  background: #000000; border: 1px solid rgba(212, 175, 55, 0.45);
+  width: 34px; height: 34px; border-radius: 50%;
+  background: #020617; border: 1px solid rgba(56, 189, 248, 0.45);
   padding: 2px; flex-shrink: 0; display: grid; place-items: center; overflow: hidden;
 }
 .topbar-brand-badge img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .loading-splash {
   position: fixed; inset: 0; z-index: 120;
-  background: radial-gradient(circle at 50% 40%, rgba(212, 175, 55, 0.14), transparent 55%), #070709;
+  background: radial-gradient(circle at 50% 40%, rgba(14, 165, 233, 0.16), transparent 55%), #060911;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  color: #f5f2e9;
+  color: #f1f5f9;
 }
 .loading-splash img {
-  width: 112px; height: 112px; object-fit: contain; border-radius: 22px; background: #000;
-  border: 1px solid rgba(212, 175, 55, 0.45); padding: 4px;
+  width: 112px; height: 112px; object-fit: contain; border-radius: 50%; background: #000;
+  border: 1.5px solid rgba(56, 189, 248, 0.5); padding: 4px;
 }
 .sa-access-banner {
-  background: linear-gradient(90deg, rgba(212, 175, 55, 0.18), rgba(22, 163, 74, 0.14));
-  border-bottom: 1px solid rgba(212, 175, 55, 0.45);
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.18), rgba(22, 163, 74, 0.14));
+  border-bottom: 1px solid rgba(56, 189, 248, 0.45);
   padding: 9px 22px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   font-size: 12px; color: var(--bm-text);
 }
 .powered-pill {
   margin-top: 10px; padding: 6px 8px; border-radius: 10px;
-  background: rgba(255,255,255,0.04); border: 1px solid rgba(212,175,55,0.22);
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(56,189,248,0.22);
   display: flex; align-items: center; gap: 8px;
   font-size: 10px; color: var(--bm-sidebar-muted); letter-spacing: 0.04em;
 }

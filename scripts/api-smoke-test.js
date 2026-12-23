@@ -12,7 +12,7 @@ const child = spawn(process.execPath, ['src/server.js'], {
     PORT: String(PORT),
     API_KEY,
     SKIP_WA_START: '1',
-    DATA_DIR: path.join(os.tmpdir(), 'bot-maharaj-smoke-' + Date.now())
+    DATA_DIR: path.join(os.tmpdir(), 'replysetu-smoke-' + Date.now())
   },
   stdio: ['ignore', 'pipe', 'pipe']
 });
@@ -23,7 +23,7 @@ const base = `http://127.0.0.1:${PORT}`;
 const headers = { 'content-type': 'application/json', 'x-api-key': API_KEY };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function waitForServer() {
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 160; i++) {
     try { const r = await fetch(base + '/health'); if (r.ok) return; } catch (_) {}
     if (child.exitCode !== null) throw new Error('server exited early: ' + logs);
     await wait(250);

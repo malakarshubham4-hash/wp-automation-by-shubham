@@ -69,7 +69,7 @@ async function createBusiness({
   const assignedThemeId = defaultThemeIdForCategory(businessType, platformConfig);
 
   const mergedSettings = {
-    appName: 'BOT MAHARAJ',
+    appName: 'ReplySetu',
     businessName: name,
     botName: `${name} Assistant`,
     botIntroEnabled: true,

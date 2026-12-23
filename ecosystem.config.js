@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'bot-maharaj',
+      name: 'replysetu',
       script: 'src/server.js',
       instances: 1, // Required: single instance per process to preserve isolated Baileys WhatsApp sockets
       exec_mode: 'fork',

@@ -823,7 +823,7 @@ router.put('/owners/:id', async (req, res) => {
         businessId: owner.business_id,
         userId: owner.id,
         email: nextEmail,
-        subject: 'BOT MAHARAJ Login Email Updated',
+        subject: 'ReplySetu Login Email Updated',
         message: `Your owner login email for business ${owner.business_id} was updated from ${owner.email} to ${nextEmail} by Super Admin (${req.auth.email}).`
       });
       await repo.writeAuditLog({
@@ -950,7 +950,7 @@ router.post('/owners/:id/reset-password', async (req, res) => {
       userId: target.id,
       email: target.email,
       subject: 'Account Password Reset',
-      message: `Your BOT MAHARAJ password for ${target.email} was reset by Super Admin.${revokeSessions ? ' Active sessions were revoked.' : ''}`
+      message: `Your ReplySetu password for ${target.email} was reset by Super Admin.${revokeSessions ? ' Active sessions were revoked.' : ''}`
     });
 
     await repo.writeAuditLog({

@@ -1,8 +1,8 @@
-# BOT MAHARAJ — Universal WhatsApp Automation SaaS
+# ReplySetu — Universal WhatsApp Automation SaaS
 
 > **Aapka Business, Ab Smart!**
 
-BOT MAHARAJ is a production-ready, multi-tenant WhatsApp Automation & CRM SaaS built on **Node.js, Express, Baileys, and PostgreSQL** (with zero n8n dependency and optional AI escalation).
+ReplySetu is a production-ready, multi-tenant WhatsApp Automation & CRM SaaS built on **Node.js, Express, Baileys, and PostgreSQL** (with zero n8n dependency and optional AI escalation).
 
 ## Core Architecture
 
@@ -24,8 +24,8 @@ npm start
 ```
 
 Open `http://localhost:3000`.
-- Default Super Admin: `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` from `.env` (defaults: `superadmin@botmaharaj.local` / `Maharaj@Admin2026!`)
-- Default Business Admin: `admin@botmaharaj.local` / `Maharaj@123` (override with `DEFAULT_ADMIN_PASSWORD` and change immediately in production).
+- Default Super Admin: `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` from `.env` (defaults: `superadmin@replysetu.local` / `Maharaj@Admin2026!`)
+- Default Business Admin: `admin@replysetu.local` / `Maharaj@123` (override with `DEFAULT_ADMIN_PASSWORD` and change immediately in production).
 
 ## Migrating Legacy `crm.json` to PostgreSQL
 
@@ -46,6 +46,7 @@ This runs syntax checks (`src/server.js`, `public/app.js`), structural smoke tes
 ## Linux VPS Deployment
 
 1. Provision PostgreSQL database and set `DATABASE_URL`, `JWT_SECRET`, `SHEET_TOKEN`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` in `.env`.
-2. Start the process with PM2 (`ops/ecosystem.config.js`) or systemd (`ops/bot-maharaj.service`). Use a single Node.js instance (`instances: 1`) so Baileys WebSocket sessions remain owned cleanly.
-3. Configure Nginx reverse proxy using `ops/nginx.conf` and enable SSL via Certbot.
-4. Schedule daily PostgreSQL + Baileys auth session backups using `ops/backup.sh` and verify restoration with `ops/restore.sh`.
+2. Start the process with PM2 (`ecosystem.config.js` / `ops/ecosystem.config.js`) or systemd (`ops/replysetu.service` / `deploy/replysetu.service`). Use a single Node.js instance (`instances: 1`) so Baileys WebSocket sessions remain owned cleanly.
+3. Configure Nginx reverse proxy using `ops/nginx.conf` (or `deploy/nginx-replysetu.conf`) and enable SSL via Certbot.
+4. Or deploy using the included `Dockerfile` (mount `/var/lib/replysetu` as persistent storage and set `.env` variables).
+5. Schedule daily PostgreSQL + Baileys auth session backups using `ops/backup.sh` and verify restoration with `ops/restore.sh`.

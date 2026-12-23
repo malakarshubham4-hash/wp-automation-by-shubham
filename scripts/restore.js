@@ -27,7 +27,7 @@ if (require.main === module) {
   const snapshotArg = process.argv[2];
   runRestore({ snapshotDir: snapshotArg })
     .then(res => {
-      console.log('BOT MAHARAJ Restore OK:', JSON.stringify(res));
+      console.log('ReplySetu Restore OK:', JSON.stringify(res));
       process.exit(0);
     })
     .catch(err => {

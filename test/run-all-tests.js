@@ -87,16 +87,17 @@ async function runSuite() {
     const r = await reqJson(base, '/health');
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.body.ok, true);
-    assert.strictEqual(r.body.app, 'BOT MAHARAJ');
+    assert.strictEqual(r.body.app, 'ReplySetu');
     assert.strictEqual(r.body.dataDir, undefined, 'Must not leak internal filesystem path');
   });
 
-  // 2. Dashboard HTML/CSS/JS & BOT MAHARAJ branding
-  record('2. Dashboard loading & BOT MAHARAJ branding', async () => {
+  // 2. Dashboard HTML/CSS/JS & ReplySetu branding
+  record('2. Dashboard loading & ReplySetu branding', async () => {
     const html = await (await fetch(base + '/')).text();
-    assert(html.includes('BOT MAHARAJ'));
+    assert(html.includes('ReplySetu'));
     assert(html.includes('Aapka Business, Ab Smart!'));
     assert(!html.includes('WP AUTOMATION'), 'Old branding must be removed');
+    assert(!html.includes('BOT MAHARAJ'), 'Previous branding must be replaced with ReplySetu');
     assert(!html.includes('Ritik'), 'Old author branding must be removed');
     assert((await fetch(base + '/styles.css')).ok);
     assert((await fetch(base + '/app.js')).ok);

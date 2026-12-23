@@ -66,7 +66,7 @@ function verifyTotpCode(secret, code = '', window = 1) {
   return false;
 }
 
-function buildOtpAuthUri({ secret, email, issuer = 'BOT MAHARAJ' }) {
+function buildOtpAuthUri({ secret, email, issuer = 'ReplySetu' }) {
   const label = encodeURIComponent(`${issuer}:${email}`);
   const iss = encodeURIComponent(issuer);
   return `otpauth://totp/${label}?secret=${encodeURIComponent(secret)}&issuer=${iss}&algorithm=SHA1&digits=6&period=30`;

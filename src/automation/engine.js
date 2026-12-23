@@ -192,7 +192,7 @@ function applyBotIntro(message, contact = {}, settings = {}, forceIntro = false)
   const custom = String(settings.introText || '').trim();
   if (custom) return `${renderTemplate(custom, contact, settings)} ${base}`.trim();
 
-  const brand = settings.botName || settings.businessName || 'BOT MAHARAJ Assistant';
+  const brand = settings.botName || settings.businessName || 'ReplySetu Assistant';
   const namePart = contact?.name ? ` ${contact.name}` : '';
   return `Hi${namePart}, welcome to ${brand}.\n\n${base}`;
 }
@@ -455,7 +455,7 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
       const isReturning = !!contact.welcomed_at;
       const bizLabel = settings.businessName && settings.businessName !== 'Demo Business'
         ? settings.businessName
-        : 'BOT MAHARAJ Restaurant';
+        : 'ReplySetu Restaurant';
       const greetingMsg = isReturning
         ? `Namaste${contact.name ? ' ' + contact.name : ''}! 🙏 ${bizLabel} mein wapas aane par swagat hai. Aaj aap kya order karna chahenge? Menu dekhne ke liye *MENU* likhein. 😊`
         : `Namaste! 🙏 ${bizLabel} mein aapka swagat hai.\n\nAap kya order karna chahenge?\n\nMain aapko menu, prices aur available items batane mein help kar sakta hoon. 😊`;

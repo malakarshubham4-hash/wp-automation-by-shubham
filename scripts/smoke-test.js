@@ -13,7 +13,7 @@ const required = [
   'public/docs.html',
   'ops/nginx.conf',
   'ops/ecosystem.config.js',
-  'ops/bot-maharaj.service',
+  'ops/replysetu.service',
   'ops/backup.sh',
   'README.md',
   'package.json'

@@ -56,7 +56,7 @@ async function runBackup(options = {}) {
 if (require.main === module) {
   runBackup()
     .then(res => {
-      console.log('BOT MAHARAJ Backup OK:', JSON.stringify(res));
+      console.log('ReplySetu Backup OK:', JSON.stringify(res));
       process.exit(0);
     })
     .catch(err => {

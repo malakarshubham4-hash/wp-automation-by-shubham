@@ -95,7 +95,7 @@ function fillTemplate(text, data = {}) {
 
 function renderTemplate(text, contact = {}, settings = {}) {
   const business = settings?.businessName || 'Our Business';
-  const botName = settings?.botName || 'BOT MAHARAJ Assistant';
+  const botName = settings?.botName || 'ReplySetu Assistant';
   return String(text || '').replace(/{{\s*(\w+)\s*}}/g, (_, key) => {
     if (key === 'business') return business;
     if (key === 'botName') return botName;

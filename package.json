@@ -1,7 +1,7 @@
 {
-  "name": "bot-maharaj",
+  "name": "replysetu",
   "version": "2.0.0",
-  "description": "BOT MAHARAJ - Universal Multi-Business WhatsApp Automation SaaS powered by Node.js, Baileys, and PostgreSQL.",
+  "description": "ReplySetu - Universal Multi-Business WhatsApp Automation SaaS powered by Node.js, Baileys, and PostgreSQL.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -11,7 +11,7 @@
     "check": "node --check src/server.js && node --check public/app.js && node scripts/smoke-test.js && node scripts/api-smoke-test.js && node test/run-all-tests.js && node test/restaurant-suite.js && node test/menu-price-suite.js && node test/theme-suite.js && node test/superadmin-suite.js && node test/qa-engineer-suite.js"
   },
   "keywords": [
-    "bot-maharaj",
+    "replysetu",
     "whatsapp",
     "saas",
     "crm",

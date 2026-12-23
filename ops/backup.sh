@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Automated BOT MAHARAJ Backup Script (PostgreSQL + Baileys Auth Sessions)
-# Install in cron: 0 2 * * * /opt/bot-maharaj/ops/backup.sh >> /var/log/bot-maharaj-backup.log 2>&1
+# Automated ReplySetu Backup Script (PostgreSQL + Baileys Auth Sessions)
+# Install in cron: 0 2 * * * /opt/replysetu/ops/backup.sh >> /var/log/replysetu-backup.log 2>&1
 
-BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/bot-maharaj}"
-DATA_DIR="${DATA_DIR:-/var/lib/bot-maharaj}"
+BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/replysetu}"
+DATA_DIR="${DATA_DIR:-/var/lib/replysetu}"
 DATABASE_URL="${DATABASE_URL:-}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"

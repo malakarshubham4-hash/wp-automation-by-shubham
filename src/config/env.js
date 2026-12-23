@@ -4,10 +4,10 @@ const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 3000);
 const NODE_ENV = process.env.NODE_ENV || 'development';
-const APP_NAME = process.env.APP_NAME || 'BOT MAHARAJ';
+const APP_NAME = process.env.APP_NAME || 'ReplySetu';
 const APP_TAGLINE = 'Aapka Business, Ab Smart!';
 const DATA_DIR = path.resolve(
-  process.env.DATA_DIR || path.join(process.env.HOME || process.env.USERPROFILE || process.cwd(), '.bot-maharaj')
+  process.env.DATA_DIR || path.join(process.env.HOME || process.env.USERPROFILE || process.cwd(), '.replysetu')
 );
 const LEGACY_DATA_DIR = path.resolve(
   process.env.LEGACY_DATA_DIR || path.join(process.env.HOME || process.env.USERPROFILE || process.cwd(), '.wp-automation-by-ritik')
@@ -18,7 +18,7 @@ const PG_DATA_DIR = path.join(DATA_DIR, 'pgdata');
 
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const JWT_SECRET = process.env.JWT_SECRET || crypto.createHash('sha256').update(
-  (process.env.API_KEY || 'bot-maharaj-dev-secret') + '::jwt'
+  (process.env.API_KEY || 'replysetu-dev-secret') + '::jwt'
 ).digest('hex');
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
@@ -29,7 +29,7 @@ const LEGACY_VIEWER_API_KEY = process.env.VIEWER_API_KEY || '';
 const SHEET_TOKEN = process.env.SHEET_TOKEN || crypto.createHash('sha256').update(JWT_SECRET + '::sheet').digest('hex').slice(0, 32);
 
 // Super Admin bootstrap credentials (used on fresh DB init)
-const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'superadmin@botmaharaj.local';
+const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'superadmin@replysetu.local';
 const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'Maharaj@Admin2026!';
 const DEFAULT_BUSINESS_NAME = process.env.BUSINESS_NAME || 'Demo Business';
 

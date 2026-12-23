@@ -123,7 +123,7 @@ async function issueAuthenticatedLogin(user, req, res, via = 'password') {
     business = await repo.getBusinessById(user.business_id);
     if (!business || business.deleted_at || business.status !== 'active') {
       const msg = business?.status === 'suspended'
-        ? 'This business account is currently suspended. Contact BOT MAHARAJ support.'
+        ? 'This business account is currently suspended. Contact ReplySetu support.'
         : 'Business account is inactive or unavailable.';
       return { status: 403, body: { ok: false, error: msg } };
     }
@@ -452,7 +452,7 @@ router.post('/otp/request', authLimiter, async (req, res) => {
           candidateBizIds.push(bId);
         }
       }
-      const otpMsg = `🔐 *BOT MAHARAJ Login OTP:* *${code}*\n\nYe code ${OTP_EXPIRY_MINUTES} minutes ke liye valid hai. Kisi ke saath share na karein.`;
+      const otpMsg = `🔐 *ReplySetu Login OTP:* *${code}*\n\nYe code ${OTP_EXPIRY_MINUTES} minutes ke liye valid hai. Kisi ke saath share na karein.`;
       for (const bId of candidateBizIds) {
         try {
           const st = waManager.getTenantState(bId);
@@ -1151,7 +1151,7 @@ router.post('/mfa/setup', requireAuth, async (req, res) => {
   return res.json({
     ok: true,
     secret,
-    otpauthUri: buildOtpAuthUri({ secret, email: req.auth.email, issuer: 'BOT MAHARAJ' })
+    otpauthUri: buildOtpAuthUri({ secret, email: req.auth.email, issuer: 'ReplySetu' })
   });
 });
 

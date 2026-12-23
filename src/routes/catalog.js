@@ -202,7 +202,7 @@ router.post('/api/quick-setup', requireAuth, requireRole('business_admin'), asyn
 
   const nextSettings = {
     ...(biz?.settings || {}),
-    botName: req.body?.botName || biz?.settings?.botName || 'BOT MAHARAJ Assistant',
+    botName: req.body?.botName || biz?.settings?.botName || 'ReplySetu Assistant',
     businessName: req.body?.businessName || biz?.name || 'Our Business',
     businessAddress: String(req.body?.businessAddress ?? biz?.settings?.businessAddress ?? '').trim(),
     googleMapsLink: String(req.body?.googleMapsLink ?? biz?.settings?.googleMapsLink ?? '').trim(),

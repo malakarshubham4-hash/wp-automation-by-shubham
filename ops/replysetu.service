@@ -1,12 +1,12 @@
 [Unit]
-Description=BOT MAHARAJ Universal WhatsApp Automation SaaS
+Description=ReplySetu Universal WhatsApp Automation SaaS
 After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=botmaharaj
-WorkingDirectory=/opt/bot-maharaj
-EnvironmentFile=/opt/bot-maharaj/.env
+User=replysetu
+WorkingDirectory=/opt/replysetu
+EnvironmentFile=/opt/replysetu/.env
 ExecStart=/usr/bin/node src/server.js
 Restart=always
 RestartSec=5

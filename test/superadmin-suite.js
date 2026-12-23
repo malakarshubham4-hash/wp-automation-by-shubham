@@ -34,13 +34,13 @@ async function run() {
 
   // 0. Brand asset verification
   const publicDir = path.join(__dirname, '..', 'public');
-  assert(fs.existsSync(path.join(publicDir, 'assets', 'bot-maharaj-logo.jpg')), 'Official master logo missing');
-  assert(fs.existsSync(path.join(publicDir, 'assets', 'bot-maharaj-logo-sm.png')), 'Small logo variant missing');
+  assert(fs.existsSync(path.join(publicDir, 'assets', 'replysetu-logo.jpg')), 'Official master logo missing');
+  assert(fs.existsSync(path.join(publicDir, 'assets', 'replysetu-logo-sm.png')), 'Small logo variant missing');
   assert(fs.existsSync(path.join(publicDir, 'assets', 'favicon-32x32.png')), 'Favicon 32x32 missing');
   assert(fs.existsSync(path.join(publicDir, 'favicon.ico')), 'favicon.ico missing');
-  const logoRes = await fetch(base + '/assets/bot-maharaj-logo.jpg');
+  const logoRes = await fetch(base + '/assets/replysetu-logo.jpg');
   assert.strictEqual(logoRes.status, 200);
-  console.log('PASS: 0. Official BOT MAHARAJ logo master & favicon assets served');
+  console.log('PASS: 0. Official ReplySetu logo master & favicon assets served');
 
   // 1. Super Admin Login & MFA + Login Attempt Lockout check
   const saLogin = await reqJson(base, '/api/auth/login', {

@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'bot-maharaj',
+      name: 'replysetu',
       script: 'src/server.js',
       instances: 1, // Single process required to own Baileys WebSocket sessions cleanly
       exec_mode: 'fork',

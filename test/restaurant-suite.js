@@ -50,7 +50,7 @@ async function run() {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
     body: JSON.stringify({
-      name: 'BOT MAHARAJ Restaurant',
+      name: 'ReplySetu Restaurant',
       businessType: 'restaurant',
       subscriptionPlan: 'pro',
       adminEmail: 'owner@maharajresto.test',

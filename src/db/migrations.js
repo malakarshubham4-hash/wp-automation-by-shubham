@@ -566,7 +566,7 @@ async function seedRolesAndDefaults(tx) {
     await tx.query(
       `INSERT INTO users (id, business_id, email, name, password_hash, role_key, active)
        VALUES ($1, NULL, $2, $3, $4, 'super_admin', TRUE)`,
-      [makeId('usr'), saEmail, 'Maharaj Super Admin', hash]
+      [makeId('usr'), saEmail, 'ReplySetu Super Admin', hash]
     );
   }
 
@@ -577,7 +577,7 @@ async function seedRolesAndDefaults(tx) {
     const settings = {
       appName: env.APP_NAME,
       businessName: env.DEFAULT_BUSINESS_NAME,
-      botName: 'Maharaj Assistant',
+      botName: 'ReplySetu Assistant',
       botIntroEnabled: true,
       introText: '',
       tone: 'professional',
@@ -640,7 +640,7 @@ async function seedRolesAndDefaults(tx) {
     }
 
     // Create default business admin user
-    const bizAdminEmail = 'admin@botmaharaj.local';
+    const bizAdminEmail = 'admin@replysetu.local';
     const existingAdmin = await tx.query('SELECT id FROM users WHERE email = $1', [bizAdminEmail]);
     if (!existingAdmin.rows.length) {
       const adminHash = await bcrypt.hash(process.env.DEFAULT_ADMIN_PASSWORD || 'Maharaj@123', 10);
