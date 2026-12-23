@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: replysetu
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_NAME
+        value: ReplySetu
+      - key: PORT
+        value: "3000"
+      - key: DATA_DIR
+        value: /var/lib/replysetu
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SHEET_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD
+        sync: false
+      - key: DEFAULT_ADMIN_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
