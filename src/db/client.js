@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
-const { PGlite } = require('@electric-sql/pglite');
 const env = require('../config/env');
 
 let pool = null;
@@ -30,6 +29,7 @@ async function initDb(customOptions = {}) {
     }
 
     // Embedded PostgreSQL (real Postgres engine via PGlite) for local dev & tests when DATABASE_URL is not set
+    const { PGlite } = require('@electric-sql/pglite');
     const pgDir = customOptions.pgDataDir || env.PG_DATA_DIR;
     if (pgDir === ':memory:' || pgDir === 'memory://') {
       pglite = new PGlite();
