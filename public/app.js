@@ -228,6 +228,7 @@ state.googleSignupTicket = '';
 function toggleAuthMode(mode) {
   document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
   document.getElementById('otpForm')?.classList.toggle('hidden', mode !== 'otp');
+  document.getElementById('otpSignupForm')?.classList.toggle('hidden', mode !== 'otp-signup');
   document.getElementById('googleSignupForm')?.classList.toggle('hidden', mode !== 'google-signup');
   document.getElementById('registerForm').classList.toggle('hidden', mode !== 'register');
   document.getElementById('apiKeyForm').classList.toggle('hidden', mode !== 'apikey');
@@ -376,12 +377,18 @@ async function handleOtpRequest() {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not send OTP');
 
+    state.otpSignupChallenge = d.mode === 'signup' ? (d.signupChallenge || '') : '';
     document.getElementById('otpCodeGroup').classList.remove('hidden');
     if (banner) {
       banner.classList.remove('hidden');
-      const channelLabel = d.deliveryMethod === 'whatsapp'
-        ? `WhatsApp par OTP bhej diya gaya hai (${d.maskedTarget})`
-        : `OTP generated for ${d.maskedTarget}`;
+      let channelLabel = '';
+      if (d.mode === 'signup') {
+        channelLabel = `Naya email hai! Verification OTP bhej diya gaya hai (${d.maskedTarget}) — OTP daal kar apna business register karein`;
+      } else {
+        channelLabel = d.deliveryMethod === 'whatsapp'
+          ? `WhatsApp par OTP bhej diya gaya hai (${d.maskedTarget})`
+          : `OTP bhej diya gaya hai (${d.maskedTarget})`;
+      }
       banner.innerHTML = `${esc(channelLabel)} · Valid ${d.expiresInMinutes || 10} mins` +
         (d.devOtp ? `<div class="otp-dev-badge">Local Dev Preview OTP: ${esc(d.devOtp)}</div>` : '');
     }
@@ -400,7 +407,12 @@ async function handleOtpVerify(e) {
     const r = await fetch('/api/auth/otp/verify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ identifier, otp, ...(mfaCode ? { mfaCode } : {}) })
+      body: JSON.stringify({
+        identifier,
+        otp,
+        ...(mfaCode ? { mfaCode } : {}),
+        ...(state.otpSignupChallenge ? { signupChallenge: state.otpSignupChallenge } : {})
+      })
     });
     const d = await r.json();
     if (!r.ok) {
@@ -410,6 +422,14 @@ async function handleOtpVerify(e) {
       }
       throw new Error(d.error || 'OTP verification failed');
     }
+    if (d.needsBusinessSetup && d.signupTicket) {
+      state.otpSignupTicket = d.signupTicket;
+      state.otpSignupChallenge = '';
+      document.getElementById('otpSignupEmail').textContent = d.profile?.email || identifier;
+      toggleAuthMode('otp-signup');
+      return;
+    }
+    state.otpSignupChallenge = '';
     state.token = d.token;
     state.apiKey = '';
     state.tenantId = '';
@@ -421,6 +441,37 @@ async function handleOtpVerify(e) {
     localStorage.removeItem('bm_admin_access_id');
     localStorage.removeItem('bm_section');
     document.getElementById('otpMfaGroup')?.classList.add('hidden');
+    await bootAuthenticatedApp();
+  } catch (err) {
+    document.getElementById('authError').textContent = err.message;
+  }
+}
+
+async function handleOtpSignupComplete(e) {
+  e.preventDefault();
+  try {
+    const r = await fetch('/api/auth/otp/complete-signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        signupTicket: state.otpSignupTicket,
+        businessName: document.getElementById('otpBizName').value.trim(),
+        businessType: document.getElementById('otpBizType').value,
+        name: document.getElementById('otpOwnerName').value.trim(),
+        phone: document.getElementById('otpBizPhone').value.trim(),
+        password: document.getElementById('otpBizPassword').value
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Registration failed');
+    state.token = d.token;
+    state.apiKey = '';
+    state.otpSignupTicket = '';
+    localStorage.setItem('bm_token', d.token);
+    localStorage.removeItem('bm_api_key');
+    localStorage.removeItem('bm_tenant_id');
+    localStorage.removeItem('bm_admin_access_id');
+    localStorage.removeItem('bm_section');
     await bootAuthenticatedApp();
   } catch (err) {
     document.getElementById('authError').textContent = err.message;

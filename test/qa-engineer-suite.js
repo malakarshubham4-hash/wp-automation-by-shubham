@@ -646,6 +646,80 @@ async function runQaSuite() {
     }
   });
 
+  await qaCase('QA-17: New email via OTP triggers business registration onboarding flow', async () => {
+    const mailer = require('../src/utils/mailer');
+    const sent = [];
+    mailer.setMailTransportForTest(async msg => { sent.push(msg); return { ok: true, via: 'brevo' }; });
+
+    try {
+      const newEmail = 'brandnew.owner@qa.test';
+      // 1. Request OTP for non-existent email -> sends signup verification OTP (not 404!)
+      const reqRes = await reqJson(base, '/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: newEmail, channel: 'email' })
+      });
+      assert.strictEqual(reqRes.status, 200);
+      assert.strictEqual(reqRes.body.mode, 'signup');
+      assert.strictEqual(reqRes.body.deliveryMethod, 'email');
+      assert.strictEqual(reqRes.body.devOtp, undefined);
+      assert.ok(reqRes.body.signupChallenge);
+
+      const otpMatch = String(sent[0].text).match(/\b(\d{6})\b/);
+      assert.ok(otpMatch);
+
+      // 2. Wrong OTP rejected
+      const badVer = await reqJson(base, '/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: newEmail, otp: '000000', signupChallenge: reqRes.body.signupChallenge })
+      });
+      assert.strictEqual(badVer.status, 401);
+
+      // 3. Valid OTP returns needsBusinessSetup + signupTicket
+      const okVer = await reqJson(base, '/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: newEmail, otp: otpMatch[1], signupChallenge: reqRes.body.signupChallenge })
+      });
+      assert.strictEqual(okVer.status, 200);
+      assert.strictEqual(okVer.body.needsBusinessSetup, true);
+      assert.ok(okVer.body.signupTicket);
+
+      // 4. Complete business registration -> creates business & returns active JWT
+      const complete = await reqJson(base, '/api/auth/otp/complete-signup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          signupTicket: okVer.body.signupTicket,
+          businessName: 'New OTP Salon',
+          businessType: 'salon',
+          name: 'Anjali Verma',
+          phone: '9876543211'
+        })
+      });
+      assert.strictEqual(complete.status, 201);
+      assert.strictEqual(complete.body.business.name, 'New OTP Salon');
+      assert.strictEqual(complete.body.user.email, newEmail);
+      assert.ok(complete.body.token);
+
+      // 5. Reusing signupTicket rejected cleanly (409 duplicate)
+      const dup = await reqJson(base, '/api/auth/otp/complete-signup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          signupTicket: okVer.body.signupTicket,
+          businessName: 'Dup Salon',
+          businessType: 'salon',
+          name: 'Anjali Verma'
+        })
+      });
+      assert.strictEqual(dup.status, 409);
+    } finally {
+      mailer.setMailTransportForTest(null);
+    }
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });

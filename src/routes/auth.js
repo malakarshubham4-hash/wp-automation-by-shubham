@@ -387,8 +387,71 @@ router.post('/otp/request', authLimiter, async (req, res) => {
     }
 
     const user = await findUserForOtp(identifier);
-    if (!user || !user.active) {
-      return res.status(404).json({ ok: false, error: 'No active account found for that Email, Login ID, or Mobile number' });
+    if (user && !user.active) {
+      return res.status(403).json({ ok: false, error: 'Your user account has been suspended. Please contact your administrator.' });
+    }
+
+    // New user Email OTP onboarding (like Swiggy/Shopify/Razorpay):
+    // When a brand-new valid email requests Email OTP and self-signup is enabled,
+    // verify the email with a 6-digit OTP and guide them to register their business!
+    if (!user) {
+      const emailLower = identifier.toLowerCase();
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower);
+      const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'").catch(() => ({ rows: [] }));
+      const allowSelfSignup = sysRes.rows[0]?.value?.allowSelfSignup !== false;
+
+      if (!isEmail || channel !== 'email' || !allowSelfSignup) {
+        return res.status(404).json({
+          ok: false,
+          needsRegister: true,
+          error: isEmail && !allowSelfSignup
+            ? 'Public business registration is currently disabled. Contact administrator.'
+            : 'No active account found for that Mobile number / Login ID. Use Email OTP or "Create Business" to register.'
+        });
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const codeHash = hashOtpCode(`signup:${emailLower}`, code);
+      let deliveredVia = null;
+
+      if (await isSmtpConfigured()) {
+        try {
+          await sendOtpEmail({
+            to: emailLower,
+            code,
+            expiresInMinutes: OTP_EXPIRY_MINUTES,
+            userName: 'New User'
+          });
+          deliveredVia = 'email';
+        } catch (mailErr) {
+          console.error('[SMTP_SIGNUP_OTP_ERROR]', mailErr.message);
+        }
+      }
+
+      if (!deliveredVia && env.NODE_ENV === 'production') {
+        return res.status(503).json({
+          ok: false,
+          error: 'Email delivery is not configured on this server. Please use "Create Business" tab to register.'
+        });
+      }
+
+      const signupChallenge = jwt.sign(
+        { typ: 'otp_signup_challenge', email: emailLower, codeHash },
+        env.JWT_SECRET,
+        { expiresIn: `${OTP_EXPIRY_MINUTES}m` }
+      );
+      const maskedTarget = `${emailLower.slice(0, 2)}***@${emailLower.split('@')[1] || ''}`;
+
+      return res.json({
+        ok: true,
+        mode: 'signup',
+        channel: 'email',
+        deliveryMethod: deliveredVia || 'dev_preview',
+        maskedTarget,
+        signupChallenge,
+        expiresInMinutes: OTP_EXPIRY_MINUTES,
+        ...(deliveredVia ? {} : { devOtp: code })
+      });
     }
 
     if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
@@ -525,6 +588,7 @@ router.post('/otp/verify', authLimiter, async (req, res) => {
     const identifier = String(req.body?.identifier || req.body?.email || req.body?.phone || '').trim();
     const code = String(req.body?.otp || req.body?.code || '').trim();
     const mfaCode = String(req.body?.mfaCode || '').trim();
+    const signupChallenge = String(req.body?.signupChallenge || '').trim();
 
     if (!identifier || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ ok: false, error: 'Identifier and 6-digit OTP code are required' });
@@ -532,6 +596,35 @@ router.post('/otp/verify', authLimiter, async (req, res) => {
 
     const user = await findUserForOtp(identifier);
     if (!user) {
+      if (signupChallenge) {
+        let decoded;
+        try {
+          decoded = jwt.verify(signupChallenge, env.JWT_SECRET);
+        } catch (_) {
+          return res.status(401).json({ ok: false, error: 'Verification OTP expired. Please request a new OTP.' });
+        }
+        const emailLower = identifier.toLowerCase();
+        if (decoded.typ !== 'otp_signup_challenge' || decoded.email !== emailLower) {
+          return res.status(401).json({ ok: false, error: 'Invalid OTP verification challenge' });
+        }
+        const expectedBuf = Buffer.from(String(decoded.codeHash || ''), 'hex');
+        const actualBuf = Buffer.from(hashOtpCode(`signup:${emailLower}`, code), 'hex');
+        const okMatch = expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
+        if (!okMatch) {
+          return res.status(401).json({ ok: false, error: 'Invalid 6-digit OTP code' });
+        }
+        const signupTicket = jwt.sign(
+          { typ: 'otp_signup', email: emailLower },
+          env.JWT_SECRET,
+          { expiresIn: '15m' }
+        );
+        return res.json({
+          ok: true,
+          needsBusinessSetup: true,
+          signupTicket,
+          profile: { email: emailLower }
+        });
+      }
       return res.status(401).json({ ok: false, error: 'Invalid OTP or account' });
     }
 
@@ -591,6 +684,70 @@ router.post('/otp/verify', authLimiter, async (req, res) => {
     await db.query('UPDATE login_otps SET used_at = NOW() WHERE id = $1', [otpRow.id]);
     const out = await issueAuthenticatedLogin(user, req, res, `otp_${otpRow.channel}`);
     return res.status(out.status).json(out.body);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// === EMAIL OTP: COMPLETE NEW BUSINESS REGISTRATION ===
+router.post('/otp/complete-signup', authLimiter, async (req, res) => {
+  try {
+    const signupTicket = String(req.body?.signupTicket || '').trim();
+    const businessName = String(req.body?.businessName || '').trim();
+    const businessType = String(req.body?.businessType || 'freelancer').trim();
+    const ownerName = String(req.body?.name || '').trim();
+    const phoneRaw = String(req.body?.phone || '').trim();
+    const optionalPassword = String(req.body?.password || '');
+
+    if (!signupTicket || !businessName || !ownerName) {
+      return res.status(400).json({ ok: false, error: 'Verified ticket, owner name, and business name are required' });
+    }
+    if (optionalPassword && optionalPassword.length < 8) {
+      return res.status(400).json({ ok: false, error: 'Password must be at least 8 characters' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(signupTicket, env.JWT_SECRET);
+    } catch (_) {
+      return res.status(401).json({ ok: false, error: 'Email verification expired. Please request a new OTP.' });
+    }
+    if (decoded.typ !== 'otp_signup' || !decoded.email) {
+      return res.status(401).json({ ok: false, error: 'Invalid signup ticket' });
+    }
+
+    const emailLower = String(decoded.email).trim().toLowerCase();
+    const exists = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [emailLower]);
+    if (exists.rows.length) {
+      return res.status(409).json({ ok: false, error: 'An account with this email already exists. Please sign in.' });
+    }
+
+    const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'");
+    const platformConfig = sysRes.rows[0]?.value || {};
+    if (platformConfig.allowSelfSignup === false) {
+      return res.status(403).json({ ok: false, error: 'Public business registration is disabled' });
+    }
+
+    const normPhone = phoneRaw ? normalizePhoneLookup(phoneRaw) : '';
+    const business = await repo.createBusiness({
+      name: businessName,
+      businessType,
+      subscriptionPlan: platformConfig.defaultPlan || 'starter'
+    });
+
+    const userId = makeId('usr');
+    const rawPass = optionalPassword || crypto.randomBytes(24).toString('hex');
+    const hash = await bcrypt.hash(rawPass, 10);
+    await db.query(
+      `INSERT INTO users (id, business_id, email, name, phone, password_hash, role_key, active)
+       VALUES ($1, $2, $3, $4, $5, $6, 'business_admin', TRUE)`,
+      [userId, business.id, emailLower, ownerName, normPhone, hash]
+    );
+    await db.query('UPDATE businesses SET assigned_owner_id = $2 WHERE id = $1', [business.id, userId]);
+
+    const userRow = (await db.query('SELECT * FROM users WHERE id = $1', [userId])).rows[0];
+    const out = await issueAuthenticatedLogin(userRow, req, res, 'otp_signup');
+    return res.status(out.status === 200 ? 201 : out.status).json(out.body);
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
   }

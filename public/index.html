@@ -77,6 +77,36 @@
         </div>
       </form>
 
+      <form id="otpSignupForm" class="hidden" onsubmit="handleOtpSignupComplete(event)">
+        <div class="otp-status-banner" style="margin-bottom:12px">
+          Email verified: <strong id="otpSignupEmail">-</strong><br />
+          <span style="font-size:11px;opacity:0.9">Ab apna naya business register karein:</span>
+        </div>
+        <label for="otpBizName">Business Name</label>
+        <input id="otpBizName" placeholder="e.g. Shivam Restaurant" required />
+        <label for="otpBizType">Business Category</label>
+        <select id="otpBizType">
+          <option value="doctor">Dental Clinic</option>
+          <option value="medical_clinic">Medical Clinic</option>
+          <option value="restaurant">Restaurant / Cafe</option>
+          <option value="salon">Salon / Spa</option>
+          <option value="realestate">Real Estate</option>
+          <option value="tutor">Coaching / Education</option>
+          <option value="ecommerce">E-commerce Store</option>
+          <option value="freelancer">Other Services</option>
+        </select>
+        <label for="otpOwnerName">Your Full Name</label>
+        <input id="otpOwnerName" placeholder="Owner / Admin Name" required />
+        <label for="otpBizPhone">Mobile Number (optional — enables WhatsApp OTP)</label>
+        <input id="otpBizPhone" placeholder="e.g. 9876543210" />
+        <label for="otpBizPassword">Set Password (optional — min 8 chars)</label>
+        <input id="otpBizPassword" type="password" minlength="8" placeholder="Leave blank to use OTP login" />
+        <div class="btn-row">
+          <button type="submit" style="flex:1">Create My Business</button>
+          <button type="button" class="secondary" onclick="toggleAuthMode('otp')">Back</button>
+        </div>
+      </form>
+
       <form id="googleSignupForm" class="hidden" onsubmit="handleGoogleSignupComplete(event)">
         <div class="otp-status-banner" style="margin-bottom:12px">
           Google verified: <strong id="gSignupEmail">-</strong>
