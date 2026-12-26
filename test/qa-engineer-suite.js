@@ -569,6 +569,83 @@ async function runQaSuite() {
     assert.strictEqual(saBizUpd.body.business.settings.botName, 'QA Bistro Maharaja');
   });
 
+  await qaCase('QA-16: Real SMTP Email OTP delivery, secret redaction & Google OAuth secret persistence', async () => {
+    const mailer = require('../src/utils/mailer');
+    const sentEmails = [];
+    mailer.setMailTransportForTest(async msg => {
+      sentEmails.push(msg);
+      return { ok: true, via: 'test' };
+    });
+
+    try {
+      // 1. Save Google Client Secret & SMTP settings via Super Admin config API
+      const saveCfg = await reqJson(base, '/api/superadmin/config', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+        body: JSON.stringify({
+          googleClientId: 'qa-oauth-id.apps.googleusercontent.com',
+          googleClientSecret: 'SUPER_SECRET_GOOGLE_VALUE',
+          smtpHost: 'smtp.example.test',
+          smtpPort: 587,
+          smtpUser: 'mailer@example.test',
+          smtpPass: 'SUPER_SECRET_SMTP_PASS',
+          smtpFrom: 'ReplySetu <noreply@example.test>'
+        })
+      });
+      assert.strictEqual(saveCfg.status, 200);
+      assert.strictEqual(saveCfg.body.config.googleClientSecretSet, true);
+      assert.strictEqual(saveCfg.body.config.smtpPassSet, true);
+      assert.strictEqual(saveCfg.body.config.smtpConfigured, true);
+      assert.strictEqual(saveCfg.body.config.googleOAuthRedirectEnabled, true);
+      assert.strictEqual(JSON.stringify(saveCfg.body).includes('SUPER_SECRET_SMTP_PASS'), false, 'SMTP pass must never leak');
+      assert.strictEqual(JSON.stringify(saveCfg.body).includes('SUPER_SECRET_GOOGLE_VALUE'), false, 'Google secret must never leak');
+
+      // 2. Updating unrelated setting preserves saved secrets cleanly
+      const keepCfg = await reqJson(base, '/api/superadmin/config', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+        body: JSON.stringify({ defaultPlan: 'pro', smtpPass: '', googleClientSecret: '' })
+      });
+      assert.strictEqual(keepCfg.status, 200);
+      assert.strictEqual(keepCfg.body.config.smtpPassSet, true);
+      assert.strictEqual(keepCfg.body.config.googleClientSecretSet, true);
+
+      // 3. Test Email endpoint dispatches cleanly
+      const testMail = await reqJson(base, '/api/superadmin/config/test-email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + saToken },
+        body: JSON.stringify({ to: 'sa@qa.test' })
+      });
+      assert.strictEqual(testMail.status, 200);
+      assert.strictEqual(sentEmails.length, 1);
+
+      // 4. Email OTP request delivers real email (no devOtp) and verifies cleanly!
+      const otpReq = await reqJson(base, '/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'dental@qa.test', channel: 'email' })
+      });
+      assert.strictEqual(otpReq.status, 200);
+      assert.strictEqual(otpReq.body.deliveryMethod, 'email');
+      assert.strictEqual(otpReq.body.devOtp, undefined, 'Never leak devOtp when delivered via real email');
+      assert.strictEqual(sentEmails.length, 2);
+
+      const otpMatch = String(sentEmails[1].text).match(/\b(\d{6})\b/);
+      assert.ok(otpMatch, 'OTP code must be present in email text');
+
+      const otpVerify = await reqJson(base, '/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'dental@qa.test', otp: otpMatch[1] })
+      });
+      assert.strictEqual(otpVerify.status, 200);
+      assert.ok(otpVerify.body.token);
+      assert.strictEqual(otpVerify.body.user.email, 'dental@qa.test');
+    } finally {
+      mailer.setMailTransportForTest(null);
+    }
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });

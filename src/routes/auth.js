@@ -12,6 +12,7 @@ const { generateBase32Secret, verifyTotpCode, buildOtpAuthUri } = require('../ut
 const { THEMES, resolveBusinessTheme, getPlatformThemeSettings } = require('../config/themes');
 const { DEFAULT_BUSINESS_CATEGORIES } = require('../config/presets');
 const waManager = require('../whatsapp/manager');
+const { isSmtpConfigured, sendOtpEmail } = require('../utils/mailer');
 
 const router = express.Router();
 
@@ -32,8 +33,8 @@ async function resolveGoogleAuthConfig() {
   const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'").catch(() => ({ rows: [] }));
   const platform = sysRes.rows[0]?.value || {};
   const clientId = String(env.GOOGLE_CLIENT_ID || platform.googleClientId || '').trim();
-  const clientSecret = String(env.GOOGLE_CLIENT_SECRET || '').trim();
-  const redirectUri = String(env.GOOGLE_REDIRECT_URI || '').trim();
+  const clientSecret = String(env.GOOGLE_CLIENT_SECRET || platform.googleClientSecret || '').trim();
+  const redirectUri = String(env.GOOGLE_REDIRECT_URI || platform.googleRedirectUri || '').trim();
   return {
     clientId,
     clientSecret,
@@ -462,6 +463,20 @@ router.post('/otp/request', authLimiter, async (req, res) => {
             break;
           }
         } catch (_) {}
+      }
+    } else if (channel === 'email' && user.email) {
+      if (await isSmtpConfigured()) {
+        try {
+          await sendOtpEmail({
+            to: user.email,
+            code,
+            expiresInMinutes: OTP_EXPIRY_MINUTES,
+            userName: user.name
+          });
+          deliveredVia = 'email';
+        } catch (mailErr) {
+          console.error('[SMTP_OTP_ERROR]', mailErr.message);
+        }
       }
     }
 

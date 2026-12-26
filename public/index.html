@@ -524,7 +524,36 @@
               <select id="saCfgDefaultPlan"><option value="starter">Starter</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option></select>
               <label>Google Sign-In Client ID (Optional OAuth Client ID)</label>
               <input id="saCfgGoogleClientId" placeholder="xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com" />
-              <div class="muted" style="font-size:11px;margin:-4px 0 10px">OAuth Redirect URI: <code id="saGoogleRedirectPreview">/api/auth/google/callback</code></div>
+              <label>Google Client Secret (Optional — leave blank to keep existing) <span id="saGoogleSecretBadge" class="pill">Not Set</span></label>
+              <input id="saCfgGoogleClientSecret" type="password" placeholder="GOCSPX-..." autocomplete="new-password" />
+              <div class="muted" style="font-size:11px;margin:-4px 0 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span>OAuth Redirect URI:</span>
+                <code id="saGoogleRedirectPreview">/api/auth/google/callback</code>
+                <button type="button" class="small secondary" onclick="copyTextValue(document.getElementById('saGoogleRedirectPreview').textContent,'Redirect URI copied')">Copy</button>
+              </div>
+              <hr style="border-color:var(--bm-border);margin:14px 0" />
+              <h3 style="margin:0 0 8px;font-size:14px">Email OTP Delivery (SMTP) <span id="saSmtpStatusBadge" class="pill">Not Configured</span></h3>
+              <label>SMTP Host</label>
+              <input id="saCfgSmtpHost" placeholder="smtp.gmail.com or smtp-relay.brevo.com" />
+              <div class="btn-row" style="gap:8px">
+                <div style="flex:1 1 110px">
+                  <label>SMTP Port</label>
+                  <input id="saCfgSmtpPort" type="number" value="587" placeholder="587 or 465" />
+                </div>
+                <div style="flex:2 1 180px">
+                  <label>SMTP Username</label>
+                  <input id="saCfgSmtpUser" placeholder="you@gmail.com" autocomplete="off" />
+                </div>
+              </div>
+              <label>SMTP Password / App Password (leave blank to keep existing)</label>
+              <input id="saCfgSmtpPass" type="password" placeholder="App password" autocomplete="new-password" />
+              <label>From Email</label>
+              <input id="saCfgSmtpFrom" placeholder="ReplySetu <noreply@yourdomain.com>" />
+              <div class="btn-row" style="margin:8px 0 12px">
+                <input id="saTestEmailTo" type="email" placeholder="Test recipient email..." style="flex:1 1 180px;margin:0" />
+                <button type="button" class="small outline" onclick="saSendTestEmail()">Send Test Email</button>
+              </div>
+              <hr style="border-color:var(--bm-border);margin:14px 0" />
               <label>Add Configurable Business Category</label>
               <div class="btn-row" style="margin-bottom:10px">
                 <input id="saNewCatKey" placeholder="key (e.g. gym)" style="flex:1 1 130px;margin:0" />

@@ -1537,18 +1537,75 @@ router.post('/access/end', async (req, res) => {
 // ==================================================
 // 9. PLATFORM CONFIG & CUSTOM CATEGORIES
 // ==================================================
+const { sendMail } = require('../utils/mailer');
+const env = require('../config/env');
+
+function sanitizePlatformConfig(cfg = {}) {
+  const safe = { ...cfg };
+  const hasGoogleSecret = !!(safe.googleClientSecret || env.GOOGLE_CLIENT_SECRET);
+  const hasSmtpPass = !!(safe.smtpPass || env.SMTP_PASS);
+  const effGoogleClientId = String(env.GOOGLE_CLIENT_ID || safe.googleClientId || '').trim();
+  const effSmtpHost = String(safe.smtpHost || env.SMTP_HOST || '').trim();
+  const effSmtpPort = Number(safe.smtpPort || env.SMTP_PORT || 587);
+  const effSmtpUser = String(safe.smtpUser || env.SMTP_USER || '').trim();
+  const effSmtpFrom = String(safe.smtpFrom || env.SMTP_FROM || effSmtpUser || '').trim();
+
+  delete safe.googleClientSecret;
+  delete safe.smtpPass;
+
+  return {
+    ...safe,
+    googleClientId: safe.googleClientId || '',
+    googleClientSecretSet: hasGoogleSecret,
+    googleEnabled: !!effGoogleClientId,
+    googleOAuthRedirectEnabled: !!(effGoogleClientId && hasGoogleSecret),
+    smtpHost: safe.smtpHost || '',
+    smtpPort: effSmtpPort,
+    smtpUser: safe.smtpUser || '',
+    smtpFrom: safe.smtpFrom || '',
+    smtpPassSet: hasSmtpPass,
+    smtpConfigured: !!(effSmtpHost && effSmtpFrom && ((effSmtpUser && hasSmtpPass) || (!effSmtpUser && !hasSmtpPass)))
+  };
+}
+
 router.get('/config', async (req, res) => {
   const cfg = await getPlatformConfig();
   return res.json({
     ok: true,
-    config: cfg,
+    config: sanitizePlatformConfig(cfg),
     defaultCategories: DEFAULT_BUSINESS_CATEGORIES
   });
 });
 
 router.put('/config', async (req, res) => {
   const current = await getPlatformConfig();
-  const next = { ...current, ...(req.body || {}), updatedAt: new Date().toISOString() };
+  const body = req.body || {};
+  const next = { ...current, ...body, updatedAt: new Date().toISOString() };
+
+  // Never overwrite existing secrets with blank inputs unless explicit clear flag is passed
+  if (body.clearGoogleSecret) {
+    next.googleClientSecret = '';
+  } else if (!body.googleClientSecret || !String(body.googleClientSecret).trim()) {
+    next.googleClientSecret = current.googleClientSecret || '';
+  } else {
+    next.googleClientSecret = String(body.googleClientSecret).trim();
+  }
+
+  if (body.clearSmtpPass) {
+    next.smtpPass = '';
+  } else if (!body.smtpPass || !String(body.smtpPass).trim()) {
+    next.smtpPass = current.smtpPass || '';
+  } else {
+    next.smtpPass = String(body.smtpPass).trim();
+  }
+
+  delete next.clearGoogleSecret;
+  delete next.clearSmtpPass;
+
+  if (next.smtpPort !== undefined) {
+    next.smtpPort = Number(next.smtpPort) || 587;
+  }
+
   await db.query(
     `INSERT INTO system_settings (key, value, updated_at) VALUES ('platform', $1::jsonb, NOW())
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
@@ -1562,10 +1619,34 @@ router.put('/config', async (req, res) => {
     action: 'superadmin.config.updated',
     resourceType: 'system_settings',
     resourceId: 'platform',
-    details: { allowSelfSignup: next.allowSelfSignup, defaultPlan: next.defaultPlan },
+    details: {
+      allowSelfSignup: next.allowSelfSignup,
+      defaultPlan: next.defaultPlan,
+      googleClientIdUpdated: body.googleClientId !== undefined,
+      googleSecretUpdated: !!(body.googleClientSecret && String(body.googleClientSecret).trim()),
+      smtpUpdated: body.smtpHost !== undefined || body.smtpUser !== undefined || !!(body.smtpPass && String(body.smtpPass).trim())
+    },
     ipAddress: req.ip
   });
-  return res.json({ ok: true, config: next });
+  return res.json({ ok: true, config: sanitizePlatformConfig(next) });
+});
+
+router.post('/config/test-email', async (req, res) => {
+  try {
+    const to = String(req.body?.to || req.auth.email || '').trim().toLowerCase();
+    if (!isValidEmail(to)) {
+      return res.status(400).json({ ok: false, error: 'Valid recipient email is required' });
+    }
+    await sendMail({
+      to,
+      subject: `${env.APP_NAME} SMTP Test Email`,
+      text: `Success! SMTP Email OTP delivery is working for ${env.APP_NAME}.`,
+      html: `<div style="font-family:Arial,sans-serif;padding:20px;background:#0b111d;color:#f1f5f9;border-radius:10px"><h3 style="color:#38bdf8;margin-top:0">${env.APP_NAME}</h3><p>Success! Your SMTP Email OTP configuration is working properly.</p></div>`
+    });
+    return res.json({ ok: true, message: `Test email sent to ${to}` });
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message || 'SMTP test email failed' });
+  }
 });
 
 module.exports = router;

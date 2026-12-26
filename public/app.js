@@ -1766,10 +1766,48 @@ async function loadSaSettings() {
   if (document.getElementById('saCfgGoogleClientId')) {
     document.getElementById('saCfgGoogleClientId').value = cfg.googleClientId || '';
   }
+  const gBadge = document.getElementById('saGoogleSecretBadge');
+  if (gBadge) {
+    gBadge.textContent = cfg.googleClientSecretSet ? 'Configured' : 'Not Set';
+    gBadge.className = 'pill ' + (cfg.googleClientSecretSet ? 'ok' : '');
+  }
+  if (document.getElementById('saCfgGoogleClientSecret')) {
+    document.getElementById('saCfgGoogleClientSecret').value = '';
+  }
+  if (document.getElementById('saCfgSmtpHost')) {
+    document.getElementById('saCfgSmtpHost').value = cfg.smtpHost || '';
+    document.getElementById('saCfgSmtpPort').value = cfg.smtpPort || 587;
+    document.getElementById('saCfgSmtpUser').value = cfg.smtpUser || '';
+    document.getElementById('saCfgSmtpPass').value = '';
+    document.getElementById('saCfgSmtpFrom').value = cfg.smtpFrom || '';
+  }
+  const smtpBadge = document.getElementById('saSmtpStatusBadge');
+  if (smtpBadge) {
+    smtpBadge.textContent = cfg.smtpConfigured ? 'Configured' : 'Not Configured';
+    smtpBadge.className = 'pill ' + (cfg.smtpConfigured ? 'ok' : '');
+  }
   const redirPrev = document.getElementById('saGoogleRedirectPreview');
   if (redirPrev) redirPrev.textContent = window.location.origin + '/api/auth/google/callback';
   renderSaCustomCategories();
   await renderAccountSecurityBox('saSecurityBox');
+}
+
+function copyTextValue(val, msg = 'Copied!') {
+  if (!val) return;
+  navigator.clipboard?.writeText(val).then(() => toast(msg)).catch(() => toast(val));
+}
+
+async function saSendTestEmail() {
+  try {
+    const to = document.getElementById('saTestEmailTo')?.value?.trim() || state.user?.email || '';
+    const r = await api('/api/superadmin/config/test-email', {
+      method: 'POST',
+      body: JSON.stringify({ to })
+    });
+    toast(r.message || 'Test email sent!');
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 function renderSaCustomCategories() {
@@ -1795,16 +1833,27 @@ function saAddCustomCategory() {
 }
 
 async function saSavePlatformConfig() {
+  const payload = {
+    allowSelfSignup: document.getElementById('saCfgSelfSignup').checked,
+    defaultPlan: document.getElementById('saCfgDefaultPlan').value,
+    googleClientId: document.getElementById('saCfgGoogleClientId')?.value?.trim() || '',
+    smtpHost: document.getElementById('saCfgSmtpHost')?.value?.trim() || '',
+    smtpPort: Number(document.getElementById('saCfgSmtpPort')?.value || 587),
+    smtpUser: document.getElementById('saCfgSmtpUser')?.value?.trim() || '',
+    smtpFrom: document.getElementById('saCfgSmtpFrom')?.value?.trim() || '',
+    customCategories: state.saCustomCategories || []
+  };
+  const gSec = document.getElementById('saCfgGoogleClientSecret')?.value?.trim() || '';
+  if (gSec) payload.googleClientSecret = gSec;
+  const sPass = document.getElementById('saCfgSmtpPass')?.value?.trim() || '';
+  if (sPass) payload.smtpPass = sPass;
+
   await api('/api/superadmin/config', {
     method: 'PUT',
-    body: JSON.stringify({
-      allowSelfSignup: document.getElementById('saCfgSelfSignup').checked,
-      defaultPlan: document.getElementById('saCfgDefaultPlan').value,
-      googleClientId: document.getElementById('saCfgGoogleClientId')?.value?.trim() || '',
-      customCategories: state.saCustomCategories || []
-    })
+    body: JSON.stringify(payload)
   });
-  toast('Platform settings saved');
+  toast('Platform, Google OAuth & SMTP settings saved');
+  await loadSaSettings();
 }
 
 // === CONTROLLED ADMINISTRATIVE BUSINESS ACCESS (PART 12) ===
