@@ -720,6 +720,88 @@ async function runQaSuite() {
     }
   });
 
+  await qaCase('QA-18: Self-service Forgot Password via 6-digit email reset code + session revocation', async () => {
+    const mailer = require('../src/utils/mailer');
+    const sent = [];
+    mailer.setMailTransportForTest(async msg => { sent.push(msg); return { ok: true, via: 'brevo' }; });
+
+    try {
+      // Grab an active session token for rest@qa.test before reset
+      const oldLogin = await reqJson(base, '/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'rest@qa.test', password: 'RestQa!2026' })
+      });
+      assert.strictEqual(oldLogin.status, 200);
+      const oldJwt = oldLogin.body.token;
+
+      // 1. Unknown email gets generic anti-enumeration 200 (never sends email)
+      const unkReq = await reqJson(base, '/api/auth/forgot-password/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'nobody@qa.test' })
+      });
+      assert.strictEqual(unkReq.status, 200);
+      assert.strictEqual(sent.length, 0);
+
+      // 2. Valid user receives 6-digit reset code via email (zero devOtp)
+      const fpReq = await reqJson(base, '/api/auth/forgot-password/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'rest@qa.test' })
+      });
+      assert.strictEqual(fpReq.status, 200);
+      assert.strictEqual(fpReq.body.deliveryMethod, 'email');
+      assert.strictEqual(fpReq.body.devOtp, undefined);
+      assert.strictEqual(sent.length, 1);
+
+      const code = String(sent[0].text).match(/\b(\d{6})\b/)[1];
+
+      // 3. Wrong code rejected (401) & short password rejected (400)
+      assert.strictEqual((await reqJson(base, '/api/auth/forgot-password/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'rest@qa.test', otp: '000000', newPassword: 'NewRestPass!2026' })
+      })).status, 401);
+      assert.strictEqual((await reqJson(base, '/api/auth/forgot-password/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'rest@qa.test', otp: code, newPassword: '123' })
+      })).status, 400);
+
+      // 4. Valid confirm updates password & revokes old JWT
+      const fpOk = await reqJson(base, '/api/auth/forgot-password/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'rest@qa.test', otp: code, newPassword: 'NewRestPass!2026' })
+      });
+      assert.strictEqual(fpOk.status, 200);
+
+      assert.strictEqual((await reqJson(base, '/api/auth/me', {
+        headers: { authorization: 'Bearer ' + oldJwt }
+      })).status, 401, 'Old JWT must be revoked after password reset');
+
+      // 5. Old password rejected, new password succeeds, replay rejected
+      assert.strictEqual((await reqJson(base, '/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'rest@qa.test', password: 'RestQa!2026' })
+      })).status, 401);
+      assert.strictEqual((await reqJson(base, '/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'rest@qa.test', password: 'NewRestPass!2026' })
+      })).status, 200);
+      assert.strictEqual((await reqJson(base, '/api/auth/forgot-password/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: 'rest@qa.test', otp: code, newPassword: 'ReplayPass!2026' })
+      })).status, 401);
+    } finally {
+      mailer.setMailTransportForTest(null);
+    }
+  });
+
   server.close();
   await db.closeDb();
   fs.rmSync(TEST_ROOT, { recursive: true, force: true });

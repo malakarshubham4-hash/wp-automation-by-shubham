@@ -42,6 +42,9 @@
         <input id="loginEmail" type="text" placeholder="owner@business.com or login_id" autocomplete="username" required />
         <label for="loginPassword">Password</label>
         <input id="loginPassword" type="password" placeholder="Enter password" autocomplete="current-password" required />
+        <div style="display:flex;justify-content:flex-end;margin:-4px 0 10px">
+          <button type="button" class="link-btn" style="background:none;border:none;color:var(--bm-primary);font-size:12px;cursor:pointer;padding:0;font-weight:600" onclick="toggleAuthMode('forgot')">Forgot Password?</button>
+        </div>
         <div id="loginMfaGroup" class="hidden">
           <label for="loginMfaCode">Authenticator MFA Code (6 digits)</label>
           <input id="loginMfaCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
@@ -54,6 +57,10 @@
           <span id="googleBtnLabel">Continue with Google</span>
         </button>
         <div id="googleSetupHint" class="muted hidden" style="margin-top:8px;font-size:11px;text-align:center;color:#d6d0c0"></div>
+        <div style="text-align:center;margin-top:14px;font-size:13px;color:#cbd5e1">
+          New to ReplySetu?
+          <button type="button" id="loginRegisterCta" class="small outline" style="margin-left:6px;padding:5px 12px" onclick="toggleAuthMode('register')">Register New Business</button>
+        </div>
       </form>
 
       <form id="otpForm" class="hidden" onsubmit="handleOtpVerify(event)">
@@ -163,6 +170,26 @@
         <label for="apiKeyInput">Scoped Business API Key</label>
         <input id="apiKeyInput" type="password" placeholder="Enter API Key" required />
         <button type="submit" style="width:100%">Authenticate with API Key</button>
+      </form>
+
+      <form id="forgotPasswordForm" class="hidden" onsubmit="handleForgotPasswordConfirm(event)">
+        <h3 style="margin:0 0 6px;font-size:16px;text-align:center">Forgot Password</h3>
+        <p class="muted" style="font-size:12px;text-align:center;margin:0 0 12px">Apna registered Email daalein — hum 6-digit reset code bhejenge.</p>
+        <label for="fpIdentifier">Registered Email or Login ID</label>
+        <input id="fpIdentifier" type="text" placeholder="owner@business.com" required />
+        <button id="fpSendBtn" type="button" class="outline" style="width:100%;margin-bottom:10px" onclick="handleForgotPasswordRequest()">Send Reset Code</button>
+        <div id="fpStatusBanner" class="otp-status-banner hidden"></div>
+        <div id="fpConfirmGroup" class="hidden" style="margin-top:10px">
+          <label for="fpCodeInput">6-Digit Reset Code</label>
+          <input id="fpCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required />
+          <label for="fpNewPassword">New Password (min 8 chars)</label>
+          <input id="fpNewPassword" type="password" minlength="8" placeholder="Enter new strong password" required />
+          <button type="submit" style="width:100%">Reset Password &amp; Sign In</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:12px">
+          <button type="button" style="background:none;border:none;color:var(--bm-primary);cursor:pointer;padding:0" onclick="toggleAuthMode('login')">← Back to Sign In</button>
+          <button type="button" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:0" onclick="toggleAuthMode('reset')">Use Admin Reset Token</button>
+        </div>
       </form>
 
       <form id="resetTokenForm" class="hidden" onsubmit="handleResetTokenSubmit(event)">

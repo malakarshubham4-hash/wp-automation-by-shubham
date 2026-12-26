@@ -232,6 +232,7 @@ function toggleAuthMode(mode) {
   document.getElementById('googleSignupForm')?.classList.toggle('hidden', mode !== 'google-signup');
   document.getElementById('registerForm').classList.toggle('hidden', mode !== 'register');
   document.getElementById('apiKeyForm').classList.toggle('hidden', mode !== 'apikey');
+  document.getElementById('forgotPasswordForm')?.classList.toggle('hidden', mode !== 'forgot');
   document.getElementById('resetTokenForm').classList.toggle('hidden', mode !== 'reset');
   document.getElementById('tabLoginBtn').className = 'small ' + (mode === 'login' ? '' : 'secondary');
   if (document.getElementById('tabOtpBtn')) document.getElementById('tabOtpBtn').className = 'small ' + (mode === 'otp' ? '' : 'secondary');
@@ -539,6 +540,60 @@ async function handleRegister(e) {
     await bootAuthenticatedApp();
   } catch (err) {
     document.getElementById('authError').textContent = err.message;
+  }
+}
+
+async function handleForgotPasswordRequest() {
+  const errEl = document.getElementById('authError');
+  const banner = document.getElementById('fpStatusBanner');
+  errEl.textContent = '';
+  try {
+    const identifier = document.getElementById('fpIdentifier').value.trim();
+    if (!identifier) throw new Error('Registered email ya Login ID enter karein');
+    const r = await fetch('/api/auth/forgot-password/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not send reset code');
+    document.getElementById('fpConfirmGroup')?.classList.remove('hidden');
+    if (banner) {
+      banner.classList.remove('hidden');
+      banner.innerHTML = esc(d.message || 'If an active account exists, a 6-digit reset code has been sent.') +
+        (d.devOtp ? `<div class="otp-dev-badge">Local Dev Preview Code: ${esc(d.devOtp)}</div>` : '');
+    }
+    document.getElementById('fpCodeInput')?.focus();
+  } catch (err) {
+    errEl.textContent = err.message;
+  }
+}
+
+async function handleForgotPasswordConfirm(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('authError');
+  errEl.textContent = '';
+  try {
+    const identifier = document.getElementById('fpIdentifier').value.trim();
+    const otp = document.getElementById('fpCodeInput').value.trim();
+    const newPassword = document.getElementById('fpNewPassword').value;
+    const r = await fetch('/api/auth/forgot-password/confirm', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier, otp, newPassword })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Password reset failed');
+    toast(d.message || 'Password updated! Please sign in.');
+    document.getElementById('loginEmail').value = identifier;
+    document.getElementById('loginPassword').value = '';
+    document.getElementById('fpCodeInput').value = '';
+    document.getElementById('fpNewPassword').value = '';
+    document.getElementById('fpConfirmGroup')?.classList.add('hidden');
+    document.getElementById('fpStatusBanner')?.classList.add('hidden');
+    toggleAuthMode('login');
+  } catch (err) {
+    errEl.textContent = err.message;
   }
 }
 

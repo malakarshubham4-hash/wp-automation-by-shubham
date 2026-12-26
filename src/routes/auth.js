@@ -1157,6 +1157,184 @@ router.post('/logout', async (req, res) => {
   return res.json({ ok: true });
 });
 
+// === FORGOT PASSWORD (SELF-SERVICE 6-DIGIT EMAIL RESET CODE) ===
+router.post('/forgot-password/request', authLimiter, async (req, res) => {
+  try {
+    const identifier = String(req.body?.identifier || req.body?.email || '').trim();
+    if (!identifier) {
+      return res.status(400).json({ ok: false, error: 'Please enter your registered Email, Login ID, or Mobile number' });
+    }
+
+    const user = await findUserForOtp(identifier);
+    // Anti-enumeration: never reveal whether an arbitrary email exists
+    if (!user || !user.active || user.deleted_at) {
+      return res.json({
+        ok: true,
+        message: 'If an active account exists for that email, a 6-digit password reset code has been sent.'
+      });
+    }
+
+    const recentRes = await db.query(
+      `SELECT created_at FROM login_otps
+       WHERE user_id = $1 AND channel = 'password_reset' AND used_at IS NULL
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id]
+    );
+    if (recentRes.rows[0]) {
+      const elapsedSec = (Date.now() - new Date(recentRes.rows[0].created_at).getTime()) / 1000;
+      if (elapsedSec < OTP_COOLDOWN_SECONDS) {
+        const waitSec = Math.ceil(OTP_COOLDOWN_SECONDS - elapsedSec);
+        return res.status(429).json({ ok: false, error: `Please wait ${waitSec}s before requesting another reset code.` });
+      }
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashOtpCode(`reset:${user.id}`, code);
+    const otpId = makeId('otp');
+
+    await db.withTransaction(async tx => {
+      await tx.query("UPDATE login_otps SET used_at = NOW() WHERE user_id = $1 AND channel = 'password_reset' AND used_at IS NULL", [user.id]);
+      await tx.query(
+        `INSERT INTO login_otps (id, user_id, channel, target, code_hash, expires_at, ip_address)
+         VALUES ($1, $2, 'password_reset', $3, $4, NOW() + ($5 || ' minutes')::interval, $6)`,
+        [otpId, user.id, user.email, codeHash, String(OTP_EXPIRY_MINUTES), String(req.ip || '')]
+      );
+    });
+
+    let deliveredVia = null;
+    if (user.email && await isSmtpConfigured()) {
+      try {
+        await sendOtpEmail({
+          to: user.email,
+          code,
+          expiresInMinutes: OTP_EXPIRY_MINUTES,
+          userName: user.name
+        });
+        deliveredVia = 'email';
+      } catch (mailErr) {
+        console.error('[FORGOT_PW_EMAIL_ERROR]', mailErr.message);
+      }
+    }
+
+    if (!deliveredVia && env.NODE_ENV === 'production') {
+      await db.query('UPDATE login_otps SET used_at = NOW() WHERE id = $1', [otpId]);
+      return res.status(503).json({
+        ok: false,
+        error: 'Email delivery is not configured on this server. Contact Super Admin for a reset token.'
+      });
+    }
+
+    await repo.writeAuditLog({
+      businessId: user.business_id,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role_key,
+      action: 'auth.forgot_password.requested',
+      resourceType: 'user',
+      resourceId: user.id,
+      details: { deliveredVia: deliveredVia || 'dev_preview' },
+      ipAddress: req.ip
+    });
+
+    const maskedTarget = `${user.email.slice(0, 2)}***@${user.email.split('@')[1] || ''}`;
+    return res.json({
+      ok: true,
+      deliveryMethod: deliveredVia || 'dev_preview',
+      maskedTarget,
+      expiresInMinutes: OTP_EXPIRY_MINUTES,
+      message: `6-digit reset code sent to ${maskedTarget}.`,
+      ...(deliveredVia ? {} : { devOtp: code })
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/forgot-password/confirm', authLimiter, async (req, res) => {
+  try {
+    const identifier = String(req.body?.identifier || req.body?.email || '').trim();
+    const code = String(req.body?.otp || req.body?.code || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!identifier || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ ok: false, error: 'Email/Login ID and 6-digit reset code are required' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ ok: false, error: 'New password must be at least 8 characters' });
+    }
+
+    const user = await findUserForOtp(identifier);
+    if (!user || !user.active || user.deleted_at) {
+      return res.status(401).json({ ok: false, error: 'Invalid or expired reset code' });
+    }
+
+    const otpRes = await db.query(
+      `SELECT * FROM login_otps
+       WHERE user_id = $1 AND channel = 'password_reset' AND used_at IS NULL AND expires_at > NOW()
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id]
+    );
+    const otpRow = otpRes.rows[0];
+    if (!otpRow) {
+      return res.status(401).json({ ok: false, error: 'Reset code expired or not found. Please request a new code.' });
+    }
+
+    if (Number(otpRow.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+      await db.query('UPDATE login_otps SET used_at = NOW() WHERE id = $1', [otpRow.id]);
+      return res.status(429).json({ ok: false, error: 'Too many invalid attempts. Please request a new reset code.' });
+    }
+
+    const expectedBuf = Buffer.from(otpRow.code_hash, 'hex');
+    const actualBuf = Buffer.from(hashOtpCode(`reset:${user.id}`, code), 'hex');
+    const match = expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
+
+    if (!match) {
+      const nextAtt = Number(otpRow.attempts || 0) + 1;
+      const exhausted = nextAtt >= OTP_MAX_ATTEMPTS;
+      await db.query(
+        `UPDATE login_otps SET attempts = $2::int, used_at = CASE WHEN $3::boolean THEN NOW() ELSE used_at END WHERE id = $1`,
+        [otpRow.id, nextAtt, exhausted]
+      );
+      return res.status(exhausted ? 429 : 401).json({
+        ok: false,
+        error: exhausted ? 'Too many invalid attempts. Request a new code.' : 'Invalid 6-digit reset code'
+      });
+    }
+
+    const hash = await bcrypt.hash(newPassword, 10);
+    await db.withTransaction(async tx => {
+      await tx.query(
+        `UPDATE users SET
+           password_hash = $2,
+           must_reset_password = FALSE,
+           failed_login_attempts = 0,
+           locked_until = NULL,
+           token_version = token_version + 1,
+           updated_at = NOW()
+         WHERE id = $1`,
+        [user.id, hash]
+      );
+      await tx.query('UPDATE login_otps SET used_at = NOW() WHERE id = $1', [otpRow.id]);
+      await tx.query('UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
+    });
+
+    await repo.writeAuditLog({
+      businessId: user.business_id,
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role_key,
+      action: 'auth.forgot_password.completed',
+      resourceType: 'user',
+      resourceId: user.id,
+      ipAddress: req.ip
+    });
+
+    return res.json({ ok: true, message: 'Password updated! Please sign in with your new password.' });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 router.post('/password-reset/confirm', authLimiter, async (req, res) => {
   try {
     const tokenRaw = String(req.body?.resetToken || req.body?.token || '').trim();
