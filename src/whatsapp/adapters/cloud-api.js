@@ -11,6 +11,30 @@ function setCloudApiFetchForTest(fn) {
   _cloudFetchOverride = typeof fn === 'function' ? fn : null;
 }
 
+async function resolveMetaPlatformConfig() {
+  const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'").catch(() => ({ rows: [] }));
+  const p = sysRes.rows[0]?.value || {};
+  const verifyToken = String(
+    env.META_VERIFY_TOKEN
+    || (p.metaVerifyTokenEnc ? decryptSecret(p.metaVerifyTokenEnc) : '')
+    || p.metaVerifyToken
+    || ''
+  ).trim();
+  const appSecret = String(
+    env.META_APP_SECRET
+    || (p.metaAppSecretEnc ? decryptSecret(p.metaAppSecretEnc) : '')
+    || p.metaAppSecret
+    || ''
+  ).trim();
+  const graphVersion = String(env.META_GRAPH_VERSION || p.metaGraphVersion || 'v21.0').trim() || 'v21.0';
+  return {
+    verifyToken,
+    appSecret,
+    graphVersion,
+    configured: Boolean(verifyToken)
+  };
+}
+
 class CloudApiAdapter extends WhatsAppAdapterBase {
   constructor() {
     super('cloud_api');
@@ -61,9 +85,10 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
     const accessTokenEnc = accessTokenRaw
       ? encryptSecret(accessTokenRaw)
       : (existing?.access_token_enc || '');
+    const metaCfg = await resolveMetaPlatformConfig();
     const verifyTokenEnc = verifyTokenRaw
       ? encryptSecret(verifyTokenRaw)
-      : (existing?.verify_token_enc || encryptSecret(env.META_VERIFY_TOKEN || crypto.randomBytes(16).toString('hex')));
+      : (existing?.verify_token_enc || encryptSecret(metaCfg.verifyToken || crypto.randomBytes(16).toString('hex')));
 
     if (!accessTokenEnc) {
       const err = new Error('Meta Cloud API Access Token is required');
@@ -120,7 +145,8 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
   async callGraphApi(row, payload) {
     const token = decryptSecret(row.access_token_enc);
     if (!token) throw new Error('Cloud API access token could not be decrypted');
-    const url = `https://graph.facebook.com/${env.META_GRAPH_VERSION}/${encodeURIComponent(row.phone_number_id)}/messages`;
+    const metaCfg = await resolveMetaPlatformConfig();
+    const url = `https://graph.facebook.com/${metaCfg.graphVersion}/${encodeURIComponent(row.phone_number_id)}/messages`;
     const fetchFn = _cloudFetchOverride || fetch;
     const resp = await fetchFn(url, {
       method: 'POST',
@@ -180,14 +206,64 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
     });
   }
 
-  verifyWebhookSignature(rawBody, signatureHeader) {
-    if (!env.META_APP_SECRET) return true; // If META_APP_SECRET is not set, rely on verify token
+  async testConnection(businessId, overrides = {}) {
+    const row = await this.getConnectionRow(businessId);
+    const phoneNumberId = String(overrides.phoneNumberId || row?.phone_number_id || '').trim();
+    const rawToken = overrides.accessToken ? String(overrides.accessToken).trim() : '';
+    const token = rawToken || (row?.access_token_enc ? decryptSecret(row.access_token_enc) : '');
+    if (!phoneNumberId || !token) {
+      const err = new Error('Meta Phone Number ID and Access Token are required to test the connection');
+      err.status = 400;
+      throw err;
+    }
+    const metaCfg = await resolveMetaPlatformConfig();
+    const url = `https://graph.facebook.com/${metaCfg.graphVersion}/${encodeURIComponent(phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating`;
+    const fetchFn = _cloudFetchOverride || fetch;
+    const resp = await fetchFn(url, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = data?.error?.message || `Meta Cloud API error (${resp.status})`;
+      if (row) {
+        await db.query('UPDATE whatsapp_connections SET last_error = $2, updated_at = NOW() WHERE id = $1', [row.id, msg]).catch(() => {});
+      }
+      const err = new Error(msg);
+      err.status = 400;
+      throw err;
+    }
+    const displayPhone = String(data?.display_phone_number || '').trim();
+    if (row && displayPhone) {
+      await db.query(
+        'UPDATE whatsapp_connections SET phone_number = $2, last_error = NULL, updated_at = NOW() WHERE id = $1',
+        [row.id, displayPhone]
+      ).catch(() => {});
+    }
+    return {
+      ok: true,
+      graphVersion: metaCfg.graphVersion,
+      phoneNumberId,
+      displayPhoneNumber: displayPhone,
+      verifiedName: String(data?.verified_name || ''),
+      qualityRating: String(data?.quality_rating || '')
+    };
+  }
+
+  verifyWebhookSignature(rawBody, signatureHeader, appSecretOverride = '') {
+    const secret = String(appSecretOverride || env.META_APP_SECRET || '').trim();
+    if (!secret) return true; // If META_APP_SECRET is not set, rely on verify token
     if (!signatureHeader || !String(signatureHeader).startsWith('sha256=')) return false;
-    const expected = 'sha256=' + crypto.createHmac('sha256', env.META_APP_SECRET).update(rawBody).digest('hex');
+    const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
     const a = Buffer.from(expected, 'utf8');
     const b = Buffer.from(String(signatureHeader), 'utf8');
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
+
+  async verifyWebhookSignatureAsync(rawBody, signatureHeader) {
+    const metaCfg = await resolveMetaPlatformConfig();
+    return this.verifyWebhookSignature(rawBody, signatureHeader, metaCfg.appSecret);
+  }
 }
 
-module.exports = { CloudApiAdapter, setCloudApiFetchForTest };
+module.exports = { CloudApiAdapter, setCloudApiFetchForTest, resolveMetaPlatformConfig };

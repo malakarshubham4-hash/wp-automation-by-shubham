@@ -1538,6 +1538,7 @@ router.post('/access/end', async (req, res) => {
 // 9. PLATFORM CONFIG & CUSTOM CATEGORIES
 // ==================================================
 const { sendMail, formatMailerError } = require('../utils/mailer');
+const { encryptSecret, getVaultStatus } = require('../utils/crypto-vault');
 const env = require('../config/env');
 
 function sanitizePlatformConfig(cfg = {}) {
@@ -1546,16 +1547,24 @@ function sanitizePlatformConfig(cfg = {}) {
   const hasSmtpPass = !!(safe.smtpPass || env.SMTP_PASS);
   const hasBrevoKey = !!(safe.brevoApiKey || process.env.BREVO_API_KEY);
   const hasResendKey = !!(safe.resendApiKey || process.env.RESEND_API_KEY);
+  const hasMetaVerifyToken = !!(safe.metaVerifyTokenEnc || safe.metaVerifyToken || env.META_VERIFY_TOKEN);
+  const hasMetaAppSecret = !!(safe.metaAppSecretEnc || safe.metaAppSecret || env.META_APP_SECRET);
+  const vault = getVaultStatus();
   const effGoogleClientId = String(env.GOOGLE_CLIENT_ID || safe.googleClientId || '').trim();
   const effSmtpHost = String(safe.smtpHost || env.SMTP_HOST || '').trim();
   const effSmtpPort = Number(safe.smtpPort || env.SMTP_PORT || 587);
   const effSmtpUser = String(safe.smtpUser || env.SMTP_USER || '').trim();
   const effSmtpFrom = String(safe.smtpFrom || env.SMTP_FROM || effSmtpUser || '').trim();
+  const effMetaGraphVersion = String(env.META_GRAPH_VERSION || safe.metaGraphVersion || 'v21.0').trim() || 'v21.0';
 
   delete safe.googleClientSecret;
   delete safe.smtpPass;
   delete safe.brevoApiKey;
   delete safe.resendApiKey;
+  delete safe.metaVerifyToken;
+  delete safe.metaVerifyTokenEnc;
+  delete safe.metaAppSecret;
+  delete safe.metaAppSecretEnc;
 
   const smtpOk = !!(effSmtpHost && effSmtpFrom && ((effSmtpUser && hasSmtpPass) || (!effSmtpUser && !hasSmtpPass)));
   const brevoOk = !!(hasBrevoKey && effSmtpFrom);
@@ -1574,7 +1583,14 @@ function sanitizePlatformConfig(cfg = {}) {
     smtpPassSet: hasSmtpPass,
     brevoApiKeySet: hasBrevoKey,
     resendApiKeySet: hasResendKey,
-    smtpConfigured: resendOk || brevoOk || smtpOk
+    smtpConfigured: resendOk || brevoOk || smtpOk,
+    vaultDedicatedKeySet: vault.dedicatedKeySet,
+    vaultSource: vault.source,
+    metaGraphVersion: effMetaGraphVersion,
+    metaVerifyTokenSet: hasMetaVerifyToken,
+    metaAppSecretSet: hasMetaAppSecret,
+    metaConfigured: hasMetaVerifyToken,
+    metaWebhookUrlPath: '/api/webhooks/whatsapp'
   };
 }
 
@@ -1625,10 +1641,40 @@ router.put('/config', async (req, res) => {
     next.resendApiKey = String(body.resendApiKey).trim();
   }
 
+  // Meta Cloud API platform settings (encrypted at rest via AES-256-GCM Vault)
+  if (body.clearMetaVerifyToken) {
+    next.metaVerifyTokenEnc = '';
+    delete next.metaVerifyToken;
+  } else if (body.metaVerifyToken && String(body.metaVerifyToken).trim()) {
+    next.metaVerifyTokenEnc = encryptSecret(String(body.metaVerifyToken).trim());
+    delete next.metaVerifyToken;
+  } else {
+    next.metaVerifyTokenEnc = current.metaVerifyTokenEnc || '';
+  }
+
+  if (body.clearMetaAppSecret) {
+    next.metaAppSecretEnc = '';
+    delete next.metaAppSecret;
+  } else if (body.metaAppSecret && String(body.metaAppSecret).trim()) {
+    next.metaAppSecretEnc = encryptSecret(String(body.metaAppSecret).trim());
+    delete next.metaAppSecret;
+  } else {
+    next.metaAppSecretEnc = current.metaAppSecretEnc || '';
+  }
+
+  if (body.metaGraphVersion !== undefined) {
+    const gv = String(body.metaGraphVersion || '').trim();
+    next.metaGraphVersion = /^v\d+\.\d+$/.test(gv) ? gv : (current.metaGraphVersion || 'v21.0');
+  }
+
+  delete next.metaVerifyToken;
+  delete next.metaAppSecret;
   delete next.clearGoogleSecret;
   delete next.clearSmtpPass;
   delete next.clearBrevoKey;
   delete next.clearResendKey;
+  delete next.clearMetaVerifyToken;
+  delete next.clearMetaAppSecret;
 
   if (next.smtpPort !== undefined) {
     next.smtpPort = Number(next.smtpPort) || 587;
@@ -1657,6 +1703,11 @@ router.put('/config', async (req, res) => {
     ipAddress: req.ip
   });
   return res.json({ ok: true, config: sanitizePlatformConfig(next) });
+});
+
+router.post('/config/generate-meta-token', async (req, res) => {
+  const token = `rs_${crypto.randomBytes(16).toString('hex')}`;
+  return res.json({ ok: true, token });
 });
 
 router.post('/config/test-email', async (req, res) => {

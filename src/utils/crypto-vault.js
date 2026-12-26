@@ -47,8 +47,18 @@ function maskSecret(str = '') {
   return `${s.slice(0, 4)}••••${s.slice(-4)}`;
 }
 
+function getVaultStatus() {
+  const dedicatedKeySet = Boolean(env.CREDENTIALS_ENCRYPTION_KEY && String(env.CREDENTIALS_ENCRYPTION_KEY).trim().length >= 16);
+  return {
+    algorithm: ALGO,
+    dedicatedKeySet,
+    source: dedicatedKeySet ? 'env:CREDENTIALS_ENCRYPTION_KEY' : 'derived:JWT_SECRET'
+  };
+}
+
 module.exports = {
   encryptSecret,
   decryptSecret,
-  maskSecret
+  maskSecret,
+  getVaultStatus
 };

@@ -3,7 +3,7 @@ const env = require('../config/env');
 const db = require('../db/client');
 const repo = require('../db/repositories');
 const { decryptSecret } = require('../utils/crypto-vault');
-const { CloudApiAdapter } = require('../whatsapp/adapters/cloud-api');
+const { CloudApiAdapter, resolveMetaPlatformConfig } = require('../whatsapp/adapters/cloud-api');
 const { processCustomerMessage } = require('../automation/engine');
 const { sendTextUnified } = require('../whatsapp/connection-manager');
 
@@ -22,8 +22,9 @@ router.get('/api/webhooks/whatsapp', async (req, res) => {
     return res.status(403).send('Forbidden');
   }
 
-  // Match global META_VERIFY_TOKEN or per-tenant encrypted verify token
-  if (env.META_VERIFY_TOKEN && token === env.META_VERIFY_TOKEN) {
+  // Match global META_VERIFY_TOKEN (env or encrypted Super Admin platform setting) or per-tenant encrypted verify token
+  const metaCfg = await resolveMetaPlatformConfig();
+  if (metaCfg.verifyToken && token === metaCfg.verifyToken) {
     return res.status(200).send(challenge);
   }
 
@@ -46,7 +47,7 @@ router.post('/api/webhooks/whatsapp', async (req, res) => {
   try {
     const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
     const sig = req.headers['x-hub-signature-256'];
-    if (!cloudAdapter.verifyWebhookSignature(rawBody, sig)) {
+    if (!(await cloudAdapter.verifyWebhookSignatureAsync(rawBody, sig))) {
       return res.status(401).json({ ok: false, error: 'Invalid Meta webhook signature' });
     }
 

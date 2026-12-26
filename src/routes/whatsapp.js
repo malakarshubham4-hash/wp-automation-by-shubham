@@ -3,9 +3,11 @@ const db = require('../db/client');
 const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
 const connManager = require('../whatsapp/connection-manager');
+const { CloudApiAdapter } = require('../whatsapp/adapters/cloud-api');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
+const cloudAdapter = new CloudApiAdapter();
 
 router.get('/api/status', requireAuth, async (req, res) => {
   const status = waManager.getPublicStatus(req.tenantId);
@@ -139,6 +141,23 @@ router.post('/api/whatsapp/reconnect', requireAuth, requireRole('business_admin'
     return res.json({ ok: true, ...out });
   } catch (err) {
     return res.status(err.status || 500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/api/whatsapp/cloud/test', requireAuth, requireRole('business_admin'), async (req, res) => {
+  try {
+    const result = await cloudAdapter.testConnection(req.tenantId, {
+      phoneNumberId: req.body?.phoneNumberId,
+      accessToken: req.body?.accessToken
+    });
+    return res.json({
+      ...result,
+      message: result.displayPhoneNumber
+        ? `Connected! Verified number: ${result.displayPhoneNumber}${result.verifiedName ? ` (${result.verifiedName})` : ''}`
+        : 'Meta Cloud API credentials verified!'
+    });
+  } catch (err) {
+    return res.status(err.status || 400).json({ ok: false, error: err.message });
   }
 });
 

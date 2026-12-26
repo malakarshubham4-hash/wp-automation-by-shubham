@@ -640,6 +640,22 @@
                 <button type="button" class="small outline" onclick="saSendTestEmail()">Send Test Email</button>
               </div>
               <hr style="border-color:var(--bm-border);margin:14px 0" />
+              <h3 style="margin:0 0 8px;font-size:14px">Meta WhatsApp Cloud API &amp; Vault Encryption <span id="saMetaStatusBadge" class="pill">Not Configured</span></h3>
+              <div class="muted" style="font-size:11px;margin:0 0 8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span>Vault (AES-256-GCM):</span>
+                <span id="saVaultStatusBadge" class="pill">JWT Fallback</span>
+                <span>Callback URL:</span>
+                <code id="saMetaWebhookPreview">/api/webhooks/whatsapp</code>
+                <button type="button" class="small secondary" onclick="copyTextValue(document.getElementById('saMetaWebhookPreview').textContent,'Meta Webhook URL copied')">Copy</button>
+              </div>
+              <p class="muted" style="font-size:11px;margin:0 0 8px">Set once by Super Admin for all clients. Business owners enter only their own Phone Number ID, WABA ID, and Access Token (encrypted via Vault). Env vars take priority if set.</p>
+              <label>Meta Verify Token <span id="saMetaVerifyBadge" class="pill">Not Set</span> <button type="button" class="small secondary" onclick="saGenerateMetaToken()" style="padding:2px 8px;margin-left:4px">Generate</button> <button type="button" class="small secondary" onclick="saClearSecret('meta_verify')" style="padding:2px 8px;margin-left:4px">Clear</button></label>
+              <input id="saCfgMetaVerifyToken" type="password" placeholder="rs_..." autocomplete="new-password" />
+              <label>Meta App Secret (verifies X-Hub-Signature-256) <span id="saMetaAppSecretBadge" class="pill">Not Set</span> <button type="button" class="small secondary" onclick="saClearSecret('meta_secret')" style="padding:2px 8px;margin-left:4px">Clear</button></label>
+              <input id="saCfgMetaAppSecret" type="password" placeholder="Meta App Settings → Basic → App Secret" autocomplete="new-password" />
+              <label>Meta Graph API Version</label>
+              <input id="saCfgMetaGraphVersion" placeholder="v21.0" value="v21.0" />
+              <hr style="border-color:var(--bm-border);margin:14px 0" />
               <label>Add Configurable Business Category</label>
               <div class="btn-row" style="margin-bottom:10px">
                 <input id="saNewCatKey" placeholder="key (e.g. gym)" style="flex:1 1 130px;margin:0" />
@@ -696,12 +712,20 @@
             </div>
             <div class="card span6 card-accent">
               <div class="item-head"><h2 style="margin:0">Option B: Official WhatsApp Cloud API</h2><span class="pill ok">Meta Official</span></div>
-              <p class="muted" style="font-size:12px">Recommended for commercial reliability. Webhook path: <code>/api/webhooks/whatsapp</code>. Credentials are encrypted with AES-256-GCM at rest.</p>
+              <p class="muted" style="font-size:12px">Recommended for commercial reliability. Credentials are encrypted with AES-256-GCM at rest.</p>
+              <div class="muted" style="font-size:11px;margin:-4px 0 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span>Webhook Callback URL:</span>
+                <code id="waCloudWebhookPreview">/api/webhooks/whatsapp</code>
+                <button type="button" class="small secondary" onclick="copyTextValue(document.getElementById('waCloudWebhookPreview').textContent,'Webhook URL copied')">Copy</button>
+              </div>
               <label>Meta Phone Number ID</label><input id="waCloudPhoneId" placeholder="e.g. 123456789012345" />
               <label>WhatsApp Business Account (WABA) ID</label><input id="waCloudWabaId" placeholder="e.g. 987654321098765" />
               <label>Access Token <span id="waCloudTokBadge" class="pill">Not Set</span></label><input id="waCloudToken" type="password" placeholder="EAAG..." autocomplete="new-password" />
               <label>Webhook Verify Token (optional)</label><input id="waCloudVerifyTok" placeholder="Auto-generated if blank" />
-              <button class="small" type="button" onclick="connectCloudApi()">Connect / Switch to Cloud API</button>
+              <div class="btn-row" style="gap:8px;flex-wrap:wrap">
+                <button class="small" type="button" onclick="connectCloudApi()">Connect / Switch to Cloud API</button>
+                <button class="small outline" type="button" onclick="testCloudApi()">Test Connection</button>
+              </div>
             </div>
           </div>
           <div class="grid">

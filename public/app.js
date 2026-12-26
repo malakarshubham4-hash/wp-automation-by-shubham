@@ -1933,6 +1933,19 @@ async function connectCloudApi() {
   } catch (err) { toast(err.message, true); }
 }
 
+async function testCloudApi() {
+  try {
+    const r = await api('/api/whatsapp/cloud/test', {
+      method: 'POST',
+      body: JSON.stringify({
+        phoneNumberId: document.getElementById('waCloudPhoneId')?.value?.trim() || '',
+        accessToken: document.getElementById('waCloudToken')?.value?.trim() || ''
+      })
+    });
+    toast(r.message || 'Meta Cloud API connection verified!');
+  } catch (err) { toast(err.message, true); }
+}
+
 async function loadSaModules() {
   const bRes = await api('/api/superadmin/businesses');
   state.saBusinessesCache = bRes.businesses || [];
@@ -2122,8 +2135,38 @@ async function loadSaSettings() {
   }
   const redirPrev = document.getElementById('saGoogleRedirectPreview');
   if (redirPrev) redirPrev.textContent = window.location.origin + '/api/auth/google/callback';
+  const metaWebhookPrev = document.getElementById('saMetaWebhookPreview');
+  if (metaWebhookPrev) metaWebhookPrev.textContent = window.location.origin + (cfg.metaWebhookUrlPath || '/api/webhooks/whatsapp');
+  const waCloudWebhookPrev = document.getElementById('waCloudWebhookPreview');
+  if (waCloudWebhookPrev) waCloudWebhookPrev.textContent = window.location.origin + '/api/webhooks/whatsapp';
+  if (document.getElementById('saCfgMetaVerifyToken')) document.getElementById('saCfgMetaVerifyToken').value = '';
+  if (document.getElementById('saCfgMetaAppSecret')) document.getElementById('saCfgMetaAppSecret').value = '';
+  if (document.getElementById('saCfgMetaGraphVersion')) document.getElementById('saCfgMetaGraphVersion').value = cfg.metaGraphVersion || 'v21.0';
+  const vBadge = document.getElementById('saVaultStatusBadge');
+  if (vBadge) {
+    vBadge.textContent = cfg.vaultDedicatedKeySet ? 'Dedicated Key' : 'JWT Fallback';
+    vBadge.className = 'pill ' + (cfg.vaultDedicatedKeySet ? 'ok' : '');
+  }
+  const mvBadge = document.getElementById('saMetaVerifyBadge');
+  if (mvBadge) { mvBadge.textContent = cfg.metaVerifyTokenSet ? 'Configured' : 'Not Set'; mvBadge.className = 'pill ' + (cfg.metaVerifyTokenSet ? 'ok' : ''); }
+  const msBadge = document.getElementById('saMetaAppSecretBadge');
+  if (msBadge) { msBadge.textContent = cfg.metaAppSecretSet ? 'Configured' : 'Not Set'; msBadge.className = 'pill ' + (cfg.metaAppSecretSet ? 'ok' : ''); }
+  const mBadge = document.getElementById('saMetaStatusBadge');
+  if (mBadge) { mBadge.textContent = cfg.metaConfigured ? 'Configured' : 'Not Configured'; mBadge.className = 'pill ' + (cfg.metaConfigured ? 'ok' : ''); }
   renderSaCustomCategories();
   await renderAccountSecurityBox('saSecurityBox');
+}
+
+async function saGenerateMetaToken() {
+  try {
+    const r = await api('/api/superadmin/config/generate-meta-token', { method: 'POST' });
+    const inp = document.getElementById('saCfgMetaVerifyToken');
+    if (inp && r.token) {
+      inp.value = r.token;
+      inp.type = 'text';
+      copyTextValue(r.token, 'Generated & copied Verify Token — click Save Platform Settings!');
+    }
+  } catch (err) { toast(err.message, true); }
 }
 
 function copyTextValue(val, msg = 'Copied!') {
@@ -2137,6 +2180,8 @@ async function saClearSecret(which) {
   else if (which === 'resend') payload.clearResendKey = true;
   else if (which === 'google') payload.clearGoogleSecret = true;
   else if (which === 'smtp') payload.clearSmtpPass = true;
+  else if (which === 'meta_verify') payload.clearMetaVerifyToken = true;
+  else if (which === 'meta_secret') payload.clearMetaAppSecret = true;
   await api('/api/superadmin/config', { method: 'PUT', body: JSON.stringify(payload) });
   toast(`${which.toUpperCase()} secret cleared`);
   await loadSaSettings();
@@ -2196,6 +2241,12 @@ async function saSavePlatformConfig() {
   if (bKey) payload.brevoApiKey = bKey;
   const rKey = document.getElementById('saCfgResendApiKey')?.value?.trim() || '';
   if (rKey) payload.resendApiKey = rKey;
+  const mvTok = document.getElementById('saCfgMetaVerifyToken')?.value?.trim() || '';
+  if (mvTok) payload.metaVerifyToken = mvTok;
+  const mSec = document.getElementById('saCfgMetaAppSecret')?.value?.trim() || '';
+  if (mSec) payload.metaAppSecret = mSec;
+  const mVer = document.getElementById('saCfgMetaGraphVersion')?.value?.trim() || '';
+  if (mVer) payload.metaGraphVersion = mVer;
 
   await api('/api/superadmin/config', {
     method: 'PUT',
