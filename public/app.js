@@ -1781,6 +1781,12 @@ async function loadSaSettings() {
     document.getElementById('saCfgSmtpPass').value = '';
     document.getElementById('saCfgSmtpFrom').value = cfg.smtpFrom || '';
   }
+  if (document.getElementById('saCfgBrevoApiKey')) document.getElementById('saCfgBrevoApiKey').value = '';
+  if (document.getElementById('saCfgResendApiKey')) document.getElementById('saCfgResendApiKey').value = '';
+  const bBadge = document.getElementById('saBrevoBadge');
+  if (bBadge) { bBadge.textContent = cfg.brevoApiKeySet ? 'Configured' : 'Not Set'; bBadge.className = 'pill ' + (cfg.brevoApiKeySet ? 'ok' : ''); }
+  const rBadge = document.getElementById('saResendBadge');
+  if (rBadge) { rBadge.textContent = cfg.resendApiKeySet ? 'Configured' : 'Not Set'; rBadge.className = 'pill ' + (cfg.resendApiKeySet ? 'ok' : ''); }
   const smtpBadge = document.getElementById('saSmtpStatusBadge');
   if (smtpBadge) {
     smtpBadge.textContent = cfg.smtpConfigured ? 'Configured' : 'Not Configured';
@@ -1847,6 +1853,10 @@ async function saSavePlatformConfig() {
   if (gSec) payload.googleClientSecret = gSec;
   const sPass = document.getElementById('saCfgSmtpPass')?.value?.trim() || '';
   if (sPass) payload.smtpPass = sPass;
+  const bKey = document.getElementById('saCfgBrevoApiKey')?.value?.trim() || '';
+  if (bKey) payload.brevoApiKey = bKey;
+  const rKey = document.getElementById('saCfgResendApiKey')?.value?.trim() || '';
+  if (rKey) payload.resendApiKey = rKey;
 
   await api('/api/superadmin/config', {
     method: 'PUT',

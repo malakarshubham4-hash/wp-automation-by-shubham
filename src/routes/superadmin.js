@@ -1537,13 +1537,15 @@ router.post('/access/end', async (req, res) => {
 // ==================================================
 // 9. PLATFORM CONFIG & CUSTOM CATEGORIES
 // ==================================================
-const { sendMail } = require('../utils/mailer');
+const { sendMail, formatMailerError } = require('../utils/mailer');
 const env = require('../config/env');
 
 function sanitizePlatformConfig(cfg = {}) {
   const safe = { ...cfg };
   const hasGoogleSecret = !!(safe.googleClientSecret || env.GOOGLE_CLIENT_SECRET);
   const hasSmtpPass = !!(safe.smtpPass || env.SMTP_PASS);
+  const hasBrevoKey = !!(safe.brevoApiKey || process.env.BREVO_API_KEY);
+  const hasResendKey = !!(safe.resendApiKey || process.env.RESEND_API_KEY);
   const effGoogleClientId = String(env.GOOGLE_CLIENT_ID || safe.googleClientId || '').trim();
   const effSmtpHost = String(safe.smtpHost || env.SMTP_HOST || '').trim();
   const effSmtpPort = Number(safe.smtpPort || env.SMTP_PORT || 587);
@@ -1552,6 +1554,12 @@ function sanitizePlatformConfig(cfg = {}) {
 
   delete safe.googleClientSecret;
   delete safe.smtpPass;
+  delete safe.brevoApiKey;
+  delete safe.resendApiKey;
+
+  const smtpOk = !!(effSmtpHost && effSmtpFrom && ((effSmtpUser && hasSmtpPass) || (!effSmtpUser && !hasSmtpPass)));
+  const brevoOk = !!(hasBrevoKey && effSmtpFrom);
+  const resendOk = !!(hasResendKey && effSmtpFrom);
 
   return {
     ...safe,
@@ -1564,7 +1572,9 @@ function sanitizePlatformConfig(cfg = {}) {
     smtpUser: safe.smtpUser || '',
     smtpFrom: safe.smtpFrom || '',
     smtpPassSet: hasSmtpPass,
-    smtpConfigured: !!(effSmtpHost && effSmtpFrom && ((effSmtpUser && hasSmtpPass) || (!effSmtpUser && !hasSmtpPass)))
+    brevoApiKeySet: hasBrevoKey,
+    resendApiKeySet: hasResendKey,
+    smtpConfigured: resendOk || brevoOk || smtpOk
   };
 }
 
@@ -1599,8 +1609,26 @@ router.put('/config', async (req, res) => {
     next.smtpPass = String(body.smtpPass).trim();
   }
 
+  if (body.clearBrevoKey) {
+    next.brevoApiKey = '';
+  } else if (!body.brevoApiKey || !String(body.brevoApiKey).trim()) {
+    next.brevoApiKey = current.brevoApiKey || '';
+  } else {
+    next.brevoApiKey = String(body.brevoApiKey).trim();
+  }
+
+  if (body.clearResendKey) {
+    next.resendApiKey = '';
+  } else if (!body.resendApiKey || !String(body.resendApiKey).trim()) {
+    next.resendApiKey = current.resendApiKey || '';
+  } else {
+    next.resendApiKey = String(body.resendApiKey).trim();
+  }
+
   delete next.clearGoogleSecret;
   delete next.clearSmtpPass;
+  delete next.clearBrevoKey;
+  delete next.clearResendKey;
 
   if (next.smtpPort !== undefined) {
     next.smtpPort = Number(next.smtpPort) || 587;
@@ -1637,15 +1665,15 @@ router.post('/config/test-email', async (req, res) => {
     if (!isValidEmail(to)) {
       return res.status(400).json({ ok: false, error: 'Valid recipient email is required' });
     }
-    await sendMail({
+    const resMail = await sendMail({
       to,
-      subject: `${env.APP_NAME} SMTP Test Email`,
-      text: `Success! SMTP Email OTP delivery is working for ${env.APP_NAME}.`,
-      html: `<div style="font-family:Arial,sans-serif;padding:20px;background:#0b111d;color:#f1f5f9;border-radius:10px"><h3 style="color:#38bdf8;margin-top:0">${env.APP_NAME}</h3><p>Success! Your SMTP Email OTP configuration is working properly.</p></div>`
+      subject: `${env.APP_NAME} Email Delivery Test`,
+      text: `Success! Email OTP delivery is working for ${env.APP_NAME}.`,
+      html: `<div style="font-family:Arial,sans-serif;padding:20px;background:#0b111d;color:#f1f5f9;border-radius:10px"><h3 style="color:#38bdf8;margin-top:0">${env.APP_NAME}</h3><p>Success! Your Email OTP configuration is working properly.</p></div>`
     });
-    return res.json({ ok: true, message: `Test email sent to ${to}` });
+    return res.json({ ok: true, via: resMail?.via || 'smtp', message: `Test email sent to ${to} via ${resMail?.via || 'smtp'}` });
   } catch (err) {
-    return res.status(400).json({ ok: false, error: err.message || 'SMTP test email failed' });
+    return res.status(400).json({ ok: false, error: formatMailerError(err) });
   }
 });
 

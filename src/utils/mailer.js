@@ -10,6 +10,17 @@ function setMailTransportForTest(fn) {
   _mailTransportOverride = typeof fn === 'function' ? fn : null;
 }
 
+function formatMailerError(err) {
+  if (!err) return 'Email delivery failed';
+  if (err.message && err.message.trim()) return err.message.trim();
+  if (Array.isArray(err.errors) && err.errors.length) {
+    const inner = err.errors.map(e => e?.message || e?.code || '').filter(Boolean).join('; ');
+    if (inner) return inner;
+  }
+  if (err.code) return `Email connection error (${err.code})`;
+  return 'Email delivery failed';
+}
+
 async function resolveSmtpConfig(overrideConfig = null) {
   let platform = {};
   if (!overrideConfig) {
@@ -20,9 +31,19 @@ async function resolveSmtpConfig(overrideConfig = null) {
   const host = String(src.smtpHost || env.SMTP_HOST || '').trim();
   const port = Number(src.smtpPort || env.SMTP_PORT || 587);
   const user = String(src.smtpUser || env.SMTP_USER || '').trim();
-  const pass = String(src.smtpPass || env.SMTP_PASS || '').trim();
+  let pass = String(src.smtpPass || env.SMTP_PASS || '').trim();
+  // Gmail/Google Workspace App Passwords are often pasted with spaces ("abcd efgh ijkl mnop")
+  if (/gmail\.com|googlemail\.com/i.test(host)) {
+    pass = pass.replace(/\s+/g, '');
+  }
+  const brevoApiKey = String(src.brevoApiKey || process.env.BREVO_API_KEY || '').trim();
+  const resendApiKey = String(src.resendApiKey || process.env.RESEND_API_KEY || '').trim();
   const from = String(src.smtpFrom || env.SMTP_FROM || user || '').trim();
   const secure = port === 465;
+
+  const smtpConfigured = !!(host && from && ((user && pass) || (!user && !pass)));
+  const brevoConfigured = !!(brevoApiKey && from);
+  const resendConfigured = !!(resendApiKey && from);
 
   return {
     host,
@@ -31,7 +52,12 @@ async function resolveSmtpConfig(overrideConfig = null) {
     pass,
     from,
     secure,
-    configured: !!(host && from && ((user && pass) || (!user && !pass)))
+    brevoApiKey,
+    resendApiKey,
+    smtpConfigured,
+    brevoConfigured,
+    resendConfigured,
+    configured: resendConfigured || brevoConfigured || smtpConfigured
   };
 }
 
@@ -142,19 +168,70 @@ function buildMimeMessage({ from, to, subject, text, html }) {
   return `${headers}\r\n\r\n${body}`;
 }
 
+async function sendViaBrevoApi(cfg, message) {
+  const fromEmail = extractEmailAddress(cfg.from);
+  const nameMatch = String(cfg.from).match(/^([^<]+)</);
+  const senderName = nameMatch ? nameMatch[1].trim().replace(/^"|"$/g, '') : env.APP_NAME;
+  const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'content-type': 'application/json',
+      'api-key': cfg.brevoApiKey
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: fromEmail },
+      to: [{ email: extractEmailAddress(message.to) }],
+      subject: message.subject,
+      textContent: message.text,
+      htmlContent: message.html
+    })
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => '');
+    throw new Error(`Brevo API error (${resp.status}): ${txt.slice(0, 200)}`);
+  }
+  return { ok: true, via: 'brevo' };
+}
+
+async function sendViaResendApi(cfg, message) {
+  const resp = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'authorization': `Bearer ${cfg.resendApiKey}`
+    },
+    body: JSON.stringify({
+      from: cfg.from,
+      to: [extractEmailAddress(message.to)],
+      subject: message.subject,
+      text: message.text,
+      html: message.html
+    })
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => '');
+    throw new Error(`Resend API error (${resp.status}): ${txt.slice(0, 200)}`);
+  }
+  return { ok: true, via: 'resend' };
+}
+
 async function sendViaRawSmtp(cfg, message) {
   let socket = cfg.secure
-    ? tls.connect({ host: cfg.host, port: cfg.port, servername: cfg.host })
-    : net.connect({ host: cfg.host, port: cfg.port });
+    ? tls.connect({ host: cfg.host, port: cfg.port, servername: cfg.host, family: 4 })
+    : net.connect({ host: cfg.host, port: cfg.port, family: 4 });
 
-  socket.setTimeout(15000);
+  socket.setTimeout(12000);
   try {
     await new Promise((resolve, reject) => {
       const event = cfg.secure ? 'secureConnect' : 'connect';
       const onErr = err => reject(err);
+      const onTimeout = () => reject(new Error(`SMTP connection timed out on ${cfg.host}:${cfg.port}. Note: Render Free blocks outbound SMTP ports (25/465/587) — use Brevo or Resend API Key (HTTPS port 443).`));
       socket.once('error', onErr);
+      socket.once('timeout', onTimeout);
       socket.once(event, () => {
         socket.removeListener('error', onErr);
+        socket.removeListener('timeout', onTimeout);
         resolve();
       });
     });
@@ -169,7 +246,7 @@ async function sendViaRawSmtp(cfg, message) {
         tlsSock.once('error', reject);
         tlsSock.once('secureConnect', () => resolve(tlsSock));
       });
-      socket.setTimeout(15000);
+      socket.setTimeout(12000);
       await smtpCommand(socket, 'EHLO replysetu.local', [250]);
     }
 
@@ -199,7 +276,13 @@ async function sendViaRawSmtp(cfg, message) {
     return { ok: true, via: 'smtp' };
   } catch (err) {
     try { socket.destroy(); } catch (_) {}
-    throw err;
+    const msg = formatMailerError(err);
+    const wrapped = new Error(
+      /ETIMEDOUT|ENETUNREACH|ECONNREFUSED|timed out/i.test(msg)
+        ? `${msg} (If hosting on Render Free, outbound SMTP ports 25/465/587 are blocked — add a free Brevo or Resend API Key instead.)`
+        : msg
+    );
+    throw wrapped;
   }
 }
 
@@ -209,10 +292,12 @@ async function sendMail({ to, subject, text, html }, overrideConfig = null) {
   }
   const cfg = await resolveSmtpConfig(overrideConfig);
   if (!cfg.configured) {
-    const err = new Error('SMTP is not configured');
+    const err = new Error('Email delivery is not configured. Add a Brevo/Resend API Key (recommended for Render Free) or SMTP settings.');
     err.code = 'SMTP_NOT_CONFIGURED';
     throw err;
   }
+  if (cfg.resendConfigured) return sendViaResendApi(cfg, { to, subject, text, html });
+  if (cfg.brevoConfigured) return sendViaBrevoApi(cfg, { to, subject, text, html });
   return sendViaRawSmtp(cfg, { to, subject, text, html });
 }
 
@@ -232,6 +317,7 @@ async function sendOtpEmail({ to, code, expiresInMinutes = 10, userName = '' }) 
 }
 
 module.exports = {
+  formatMailerError,
   resolveSmtpConfig,
   isSmtpConfigured,
   sendMail,
