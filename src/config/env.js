@@ -49,6 +49,16 @@ const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASS = process.env.SMTP_PASS || '';
 const SMTP_FROM = process.env.SMTP_FROM || '';
 
+// SaaS Billing, Razorpay, Meta Cloud API & Credential Vault
+const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
+const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
+const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+const META_VERIFY_TOKEN = process.env.META_VERIFY_TOKEN || '';
+const META_APP_SECRET = process.env.META_APP_SECRET || '';
+const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v21.0';
+const CREDENTIALS_ENCRYPTION_KEY = process.env.CREDENTIALS_ENCRYPTION_KEY || '';
+const GST_RATE_PERCENT = Number(process.env.GST_RATE_PERCENT || 0);
+
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || '')
   .split(',')
   .map(s => s.trim())
@@ -86,5 +96,13 @@ module.exports = {
   SMTP_USER,
   SMTP_PASS,
   SMTP_FROM,
+  RAZORPAY_KEY_ID,
+  RAZORPAY_KEY_SECRET,
+  RAZORPAY_WEBHOOK_SECRET,
+  META_VERIFY_TOKEN,
+  META_APP_SECRET,
+  META_GRAPH_VERSION,
+  CREDENTIALS_ENCRYPTION_KEY,
+  GST_RATE_PERCENT,
   CORS_ORIGINS
 };

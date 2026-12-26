@@ -106,6 +106,18 @@ router.get('/api/automations', requireAuth, requireModule('automations'), async 
 
 router.put('/api/automations', requireAuth, requireModule('automations'), requireRole('business_admin'), async (req, res) => {
   const list = Array.isArray(req.body?.automations) ? req.body.automations : [];
+  if (req.auth.role !== 'super_admin') {
+    const { getBusinessEntitlements } = require('../services/entitlements');
+    const ent = await getBusinessEntitlements(req.tenantId);
+    const activeCount = list.filter(r => r.enabled !== false).length;
+    if (ent?.subscription && activeCount > Number(ent.maxWorkflows || 3)) {
+      return res.status(403).json({
+        ok: false,
+        code: 'WORKFLOW_LIMIT_REACHED',
+        error: `Your ${ent.planName} plan allows up to ${ent.maxWorkflows} active automation workflows. Disable an existing rule or upgrade your plan.`
+      });
+    }
+  }
   await db.withTransaction(async tx => {
     await tx.query('DELETE FROM automations WHERE business_id = $1', [req.tenantId]);
     let prio = 10;

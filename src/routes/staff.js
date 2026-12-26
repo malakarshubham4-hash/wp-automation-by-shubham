@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../db/client');
 const repo = require('../db/repositories');
 const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
+const { getBusinessEntitlements } = require('../services/entitlements');
 const { makeId } = require('../utils/text');
 
 const router = express.Router();
@@ -28,6 +29,22 @@ router.post('/', requireRole('business_admin'), async (req, res) => {
 
     if (!email || !name || password.length < 8) {
       return res.status(400).json({ ok: false, error: 'Name, valid email, and password (min 8 chars) are required' });
+    }
+
+    // Enforce plan-based staff seat limit for non-Super Admin owners
+    if (req.auth.role !== 'super_admin' && roleKey !== 'business_admin') {
+      const ent = await getBusinessEntitlements(req.tenantId);
+      const cntRes = await db.query(
+        "SELECT COUNT(*)::int AS cnt FROM users WHERE business_id = $1 AND role_key IN ('staff','viewer') AND deleted_at IS NULL",
+        [req.tenantId]
+      );
+      if ((cntRes.rows[0]?.cnt || 0) >= Number(ent?.maxStaffAccounts || 1)) {
+        return res.status(403).json({
+          ok: false,
+          code: 'STAFF_LIMIT_REACHED',
+          error: `Your ${ent?.planName || 'current'} plan allows up to ${ent?.maxStaffAccounts || 1} staff account(s). Please upgrade in Billing to add more team members.`
+        });
+      }
     }
 
     const exists = await db.query(

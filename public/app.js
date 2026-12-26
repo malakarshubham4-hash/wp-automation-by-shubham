@@ -944,6 +944,7 @@ async function refreshCurrentSection() {
     else if (s === 'automations') await loadAutomations();
     else if (s === 'staff') await loadStaff();
     else if (s === 'analytics') await loadAnalyticsSection();
+    else if (s === 'billing') await loadBillingSection();
     else if (s === 'settings') await loadSettingsSection();
   } catch (err) {
     toast(err.message, true);
@@ -1698,17 +1699,238 @@ async function saReconnectWhatsapp(bizId) {
 }
 
 async function loadSaSubscriptions() {
-  const r = await api('/api/superadmin/subscriptions');
-  document.getElementById('saSubsTableBody').innerHTML = (r.subscriptions || []).map(s => `
+  const [ovRes, plansRes, subsRes, payRes, setRes] = await Promise.all([
+    api('/api/admin/billing/overview'),
+    api('/api/admin/plans'),
+    api('/api/admin/subscriptions'),
+    api('/api/admin/payments'),
+    api('/api/admin/billing/settings')
+  ]);
+  const ov = ovRes.overview || {};
+  const kpiEl = document.getElementById('saBillingKpis');
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="card span3"><div class="kpi-label">Monthly Recurring Revenue</div><div class="kpi-value">${esc(ov.mrrInr || '₹0')}</div><div class="kpi-foot">${ov.activeSubscriptions || 0} active paid</div></div>
+      <div class="card span3"><div class="kpi-label">Trial Accounts</div><div class="kpi-value">${ov.trialAccounts || 0}</div><div class="kpi-foot">${ov.expiredSubscriptions || 0} expired</div></div>
+      <div class="card span3"><div class="kpi-label">Total Collected</div><div class="kpi-value">${esc(ov.totalCollectedInr || '₹0')}</div><div class="kpi-foot">${ov.paidPayments || 0} paid orders</div></div>
+      <div class="card span3"><div class="kpi-label">Pending / Failed</div><div class="kpi-value">${(ov.pendingPayments || 0) + (ov.failedPayments || 0)}</div><div class="kpi-foot">${ov.pendingPayments || 0} pending · ${ov.failedPayments || 0} failed</div></div>
+    `;
+  }
+
+  const bs = setRes.settings || {};
+  if (document.getElementById('saBilTrialDays')) {
+    document.getElementById('saBilTrialDays').value = bs.trialDays || 7;
+    document.getElementById('saBilGraceDays').value = bs.graceDays || 3;
+    document.getElementById('saBilTrialConv').value = bs.trialConversationLimit || 200;
+    document.getElementById('saBilTaxPct').value = bs.taxRatePercent || 0;
+    document.getElementById('saBilRzpKeyId').value = bs.razorpayKeyId || '';
+    document.getElementById('saBilRzpSecBadge').textContent = bs.razorpayKeySecretSet ? 'Configured' : 'Not Set';
+    document.getElementById('saBilRzpWhBadge').textContent = bs.razorpayWebhookSecretSet ? 'Configured' : 'Not Set';
+  }
+
+  const plansEl = document.getElementById('saPlansEditorList');
+  if (plansEl) {
+    plansEl.innerHTML = (plansRes.plans || []).map(p => `
+      <div class="item">
+        <div class="item-head">
+          <strong>${esc(p.name)}</strong>
+          <span class="pill ok">Baileys + Cloud API</span>
+        </div>
+        <div class="btn-row" style="gap:8px;margin-top:8px">
+          <input id="plM_${esc(p.id)}" type="number" value="${Math.round(p.monthly_price_paise / 100)}" style="width:90px;margin:0" title="Monthly INR" />
+          <input id="plS_${esc(p.id)}" type="number" value="${Math.round(p.setup_fee_paise / 100)}" style="width:90px;margin:0" title="Setup Fee INR" />
+          <input id="plC_${esc(p.id)}" type="number" value="${p.conversation_limit}" style="width:95px;margin:0" title="Conv Limit" />
+          <input id="plW_${esc(p.id)}" type="number" value="${p.max_workflows}" style="width:70px;margin:0" title="Workflows" />
+          <input id="plT_${esc(p.id)}" type="number" value="${p.max_staff_accounts}" style="width:70px;margin:0" title="Staff" />
+          <button class="small" type="button" onclick="saveSaPlan('${esc(p.id)}')">Save</button>
+        </div>
+        <div class="muted" style="font-size:11px;margin-top:4px">Monthly ₹ · Setup ₹ · Conversations/mo · Workflows · Staff</div>
+      </div>
+    `).join('');
+  }
+
+  document.getElementById('saSubsTableBody').innerHTML = (subsRes.subscriptions || []).map(s => `
     <tr>
-      <td><strong>${esc(s.name)}</strong><div class="muted">${esc(s.id)}</div></td>
-      <td><span class="pill">${esc(s.business_type)}</span></td>
-      <td><span class="pill blue">${esc(s.subscription_plan)}</span></td>
-      <td><span class="pill ${esc(s.subscription_status)}">${esc(s.subscription_status)}</span></td>
-      <td class="muted">${s.subscription_expires_at ? new Date(s.subscription_expires_at).toLocaleDateString() : 'No expiry'}</td>
-      <td><button class="small" onclick="openSaBusinessProfileModal('${esc(s.id)}','subscription')">Edit Subscription</button></td>
+      <td><strong>${esc(s.business_name)}</strong><div class="muted">${esc(s.business_id)}</div></td>
+      <td>${esc(s.business_type)}</td>
+      <td><span class="pill blue">${esc(s.plan_name || s.plan_id)}</span></td>
+      <td><span class="pill ${esc(s.status)}">${esc(s.status)}</span></td>
+      <td class="muted">${s.current_period_end ? new Date(s.current_period_end).toLocaleDateString() : 'No expiry'}</td>
+      <td>
+        <div class="btn-row">
+          <button class="small outline" onclick="api('/api/admin/subscriptions/${esc(s.id)}',{method:'PATCH',body:JSON.stringify({extendDays:30,status:'active'})}).then(()=>{toast('Extended +30 days');loadSaSubscriptions();})">+30d</button>
+          <button class="small danger" onclick="api('/api/admin/subscriptions/${esc(s.id)}',{method:'PATCH',body:JSON.stringify({status:'suspended'})}).then(()=>{toast('Suspended');loadSaSubscriptions();})">Suspend</button>
+        </div>
+      </td>
     </tr>
+  `).join('') || '<tr><td colspan="6"><div class="empty-state">No subscription records yet. Businesses can start a 7-day trial or checkout from Billing &amp; Plans.</div></td></tr>';
+
+  const payWrap = document.getElementById('saPaymentsTableWrap');
+  if (payWrap) {
+    const pays = payRes.payments || [];
+    payWrap.innerHTML = pays.length ? `
+      <table><thead><tr><th>Business</th><th>Order / Plan</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>${pays.map(p => `
+        <tr>
+          <td><strong>${esc(p.business_name)}</strong></td>
+          <td>${esc(p.plan_id)} (${esc(p.billing_cycle)})<div class="muted">${esc(p.provider_order_id || p.id)}</div></td>
+          <td>₹${Math.round(Number(p.total_paise || 0) / 100)} <span class="muted">(setup ₹${Math.round(Number(p.setup_fee_paise || 0) / 100)})</span></td>
+          <td><span class="pill ${p.status === 'paid' ? 'ok' : (p.status === 'failed' ? 'bad' : '')}">${esc(p.status)}</span></td>
+          <td>
+            ${p.status === 'created' ? `<button class="small" onclick="api('/api/admin/payments/${esc(p.id)}/settle',{method:'POST',body:JSON.stringify({method:'manual_upi'})}).then(()=>{toast('Payment settled');loadSaSubscriptions();})">Mark Paid</button>` : ''}
+            ${p.status === 'paid' ? `<button class="small danger" onclick="api('/api/admin/payments/${esc(p.id)}/refund',{method:'POST',body:JSON.stringify({reason:'Admin refund'})}).then(()=>{toast('Refund recorded');loadSaSubscriptions();})">Refund</button>` : ''}
+          </td>
+        </tr>
+      `).join('')}</tbody></table>
+    ` : '<div class="empty-state">No payments recorded yet.</div>';
+  }
+}
+
+async function saveSaPlan(planId) {
+  await api(`/api/admin/plans/${planId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      monthlyPricePaise: Math.round(Number(document.getElementById('plM_' + planId).value || 0) * 100),
+      setupFeePaise: Math.round(Number(document.getElementById('plS_' + planId).value || 0) * 100),
+      conversationLimit: Number(document.getElementById('plC_' + planId).value || 500),
+      maxWorkflows: Number(document.getElementById('plW_' + planId).value || 3),
+      maxStaffAccounts: Number(document.getElementById('plT_' + planId).value || 1)
+    })
+  });
+  toast(`Plan ${planId} updated`);
+  await loadSaSubscriptions();
+}
+
+async function saveSaBillingSettings() {
+  const payload = {
+    trialDays: Number(document.getElementById('saBilTrialDays').value || 7),
+    graceDays: Number(document.getElementById('saBilGraceDays').value || 3),
+    trialConversationLimit: Number(document.getElementById('saBilTrialConv').value || 200),
+    taxRatePercent: Number(document.getElementById('saBilTaxPct').value || 0),
+    razorpayKeyId: document.getElementById('saBilRzpKeyId').value.trim()
+  };
+  const s1 = document.getElementById('saBilRzpSecret').value.trim();
+  const s2 = document.getElementById('saBilRzpWhSecret').value.trim();
+  if (s1) payload.razorpayKeySecret = s1;
+  if (s2) payload.razorpayWebhookSecret = s2;
+  await api('/api/admin/billing/settings', { method: 'PUT', body: JSON.stringify(payload) });
+  toast('Billing & Razorpay settings saved');
+  await loadSaSubscriptions();
+}
+
+async function loadBillingSection() {
+  const [plansRes, subRes, histRes, invRes] = await Promise.all([
+    api('/api/plans'),
+    api('/api/subscription'),
+    api('/api/billing/history'),
+    api('/api/billing/invoices')
+  ]);
+  const s = subRes.subscription;
+  const ent = subRes.entitlements || {};
+  const u = subRes.usage || {};
+  const pct = Number(u.percentUsed || 0);
+
+  document.getElementById('bizSubStatusBody').innerHTML = `
+    <div class="item"><strong>Plan:</strong> ${esc(ent.planName || 'Starter')} <span class="pill ${ent.automationAllowed ? 'ok' : 'bad'}">${esc(ent.subscriptionStatus || 'active')}</span></div>
+    <div class="item"><strong>Setup Fee:</strong> ${s?.setup_fee_paid ? '✅ Paid (one-time)' : (s?.setup_fee_waived ? 'Waived' : 'Due on first paid checkout')}</div>
+    <div class="item"><strong>Period Ends:</strong> ${s?.current_period_end ? new Date(s.current_period_end).toLocaleDateString() : '—'} ${s?.trial_ends_at && s.status === 'trialing' ? `(Trial ends ${new Date(s.trial_ends_at).toLocaleDateString()})` : ''}</div>
+    <div class="btn-row">
+      ${(!s || (!s.trial_started_at && s.status !== 'active')) ? `<button onclick="startBizFreeTrial()">Start 7-Day Free Trial (Growth)</button>` : ''}
+      ${(s && ['trialing','active'].includes(s.status) && !s.cancel_at_period_end) ? `<button class="small danger" onclick="confirmAction('Cancel subscription at period end?',()=>api('/api/subscription/cancel',{method:'POST',body:'{}'}).then(()=>loadBillingSection()))">Cancel Subscription</button>` : ''}
+    </div>
+  `;
+
+  document.getElementById('bizUsageBody').innerHTML = `
+    <div class="item">
+      <div style="display:flex;justify-content:space-between"><strong>Automated Conversations (24h window)</strong><span>${u.conversationsUsed || 0} / ${u.conversationLimit || 500} (${pct}%)</span></div>
+      <div style="background:var(--bm-bg-elev);height:12px;border-radius:999px;overflow:hidden;margin-top:8px">
+        <div style="width:${pct}%;height:100%;background:${pct >= 100 ? '#ef4444' : (pct >= 80 ? '#f59e0b' : '#22c55e')}"></div>
+      </div>
+      ${pct >= 100 ? '<div class="muted" style="color:#ef4444;margin-top:8px">Limit reached — automated replies paused. Human inbox remains OPEN.</div>' : (pct >= 80 ? '<div class="muted" style="color:#f59e0b;margin-top:8px">Warning: 80%+ monthly quota used. Consider upgrading.</div>' : '<div class="muted" style="margin-top:8px">Staff &amp; human replies never consume automation quota.</div>')}
+    </div>
+  `;
+
+  document.getElementById('bizPlansGrid').innerHTML = (plansRes.plans || []).map(p => `
+    <div class="card span3" style="border:1px solid ${ent.planId === p.id ? 'var(--bm-primary)' : 'var(--bm-border)'}">
+      <h3 style="margin:0">${esc(p.name)}</h3>
+      <div style="font-size:24px;font-weight:800;margin:6px 0">${p.is_custom ? 'Custom' : esc(p.monthlyPriceInr + '/mo')}</div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">${p.is_custom ? 'Contact ReplySetu' : `One-time Setup: ${esc(p.setupFeeInr)}`}</div>
+      <ul style="padding-left:16px;font-size:12px;line-height:1.6;margin:0 0 12px">
+        <li>Baileys QR <strong>+</strong> Cloud API</li>
+        <li>${p.conversation_limit.toLocaleString()} conversations/mo</li>
+        <li>${p.max_workflows} workflows · ${p.max_staff_accounts} staff</li>
+      </ul>
+      ${p.is_custom
+        ? '<span class="pill blue">Contact Sales</span>'
+        : `<button class="small" style="width:100%" onclick="startPlanCheckout('${esc(p.id)}')">${ent.planId === p.id && s?.status === 'active' ? 'Renew Plan' : 'Select ' + esc(p.name)}</button>`}
+    </div>
   `).join('');
+
+  document.getElementById('bizPaymentsList').innerHTML = (histRes.payments || []).map(p => `
+    <div class="item"><div class="item-head"><strong>${esc(p.plan_id)} (${esc(p.billing_cycle)})</strong><span class="pill ${p.status === 'paid' ? 'ok' : ''}">${esc(p.status)}</span></div><div class="muted">₹${Math.round(Number(p.total_paise || 0) / 100)} · ${new Date(p.created_at).toLocaleDateString()}</div></div>
+  `).join('') || '<div class="empty-state">No payments yet.</div>';
+
+  document.getElementById('bizInvoicesList').innerHTML = (invRes.invoices || []).map(inv => `
+    <div class="item"><div class="item-head"><strong>${esc(inv.invoice_number)}</strong><a class="small outline" href="/api/billing/invoices/${esc(inv.id)}/download" target="_blank">Download</a></div><div class="muted">₹${Math.round(Number(inv.total_paise || 0) / 100)} · ${new Date(inv.issued_at).toLocaleDateString()}</div></div>
+  `).join('') || '<div class="empty-state">No invoices generated yet.</div>';
+}
+
+async function startBizFreeTrial() {
+  try {
+    await api('/api/trial/start', { method: 'POST', body: '{}' });
+    toast('7-day free trial (Growth features) activated!');
+    await loadBillingSection();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function startPlanCheckout(planId) {
+  try {
+    const billingCycle = document.getElementById('bizBillCycle')?.value || 'monthly';
+    const couponCode = document.getElementById('bizCouponCode')?.value?.trim() || '';
+    const r = await api('/api/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ planId, billingCycle, couponCode })
+    });
+    const out = document.getElementById('bizCheckoutOut');
+    if (out) {
+      out.classList.remove('hidden');
+      out.textContent = `Order Created: ${r.gateway.orderId}\nPlan: ${r.breakdown.formatted.subscription} | Setup Fee: ${r.breakdown.formatted.setupFee} | Discount: -${r.breakdown.formatted.discount} | Tax: ${r.breakdown.formatted.tax}\nTotal Payable: ${r.breakdown.formatted.total}\nGateway Mode: ${r.gateway.mode} (Subscription activates only after signed webhook or verified settlement.)`;
+    }
+    toast('Checkout order prepared');
+    await loadBillingSection();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function selectWaProvider(provider) {
+  try {
+    await api('/api/whatsapp/connect', {
+      method: 'POST',
+      body: JSON.stringify({ provider, authorizeSwitch: true, acknowledgeBaileysRisk: provider === 'baileys' })
+    });
+    toast(`Switched active WhatsApp provider to ${provider}`);
+    await loadWhatsAppSection();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function connectCloudApi() {
+  try {
+    await api('/api/whatsapp/connect', {
+      method: 'POST',
+      body: JSON.stringify({
+        provider: 'cloud_api',
+        authorizeSwitch: true,
+        config: {
+          phoneNumberId: document.getElementById('waCloudPhoneId').value.trim(),
+          wabaId: document.getElementById('waCloudWabaId').value.trim(),
+          accessToken: document.getElementById('waCloudToken').value.trim(),
+          verifyToken: document.getElementById('waCloudVerifyTok').value.trim()
+        }
+      })
+    });
+    document.getElementById('waCloudToken').value = '';
+    toast('Official Meta Cloud API connected (credentials encrypted)');
+    await loadWhatsAppSection();
+  } catch (err) { toast(err.message, true); }
 }
 
 async function loadSaModules() {

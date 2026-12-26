@@ -297,6 +297,7 @@
             <div class="nav-group-items">
               <button class="nav-btn" data-section="staff" data-module="staff" onclick="navigate('staff', this)">Staff</button>
               <button class="nav-btn" data-section="analytics" data-module="analytics" onclick="navigate('analytics', this)">Analytics</button>
+              <button class="nav-btn" data-section="billing" onclick="navigate('billing', this)">Billing &amp; Plans</button>
               <button class="nav-btn" data-section="settings" onclick="navigate('settings', this)">Business Settings</button>
             </div>
           </div>
@@ -495,9 +496,28 @@
         </section>
 
         <section id="sec-sa-subscriptions" class="section-view hidden">
-          <h1 class="page-title">Subscriptions &amp; Plans</h1>
-          <p class="page-sub">Manage tenant plans (Starter, Pro, Enterprise), statuses, and expiry dates.</p>
-          <div class="card">
+          <h1 class="page-title">SaaS Billing, Plans &amp; Subscriptions</h1>
+          <p class="page-sub">Manage locked pricing plans (Starter ₹499, Growth ₹999, Business ₹1,999, Enterprise), setup fees, MRR, Razorpay gateway, coupons, and refunds.</p>
+          <div class="grid" id="saBillingKpis" style="margin-bottom:16px"></div>
+          <div class="grid" style="margin-bottom:16px">
+            <div class="card span7">
+              <h2>Editable Plans, Setup Fees &amp; Limits</h2>
+              <div id="saPlansEditorList" class="list"></div>
+            </div>
+            <div class="card span5">
+              <h2>Trial, Tax &amp; Razorpay Settings</h2>
+              <label>Trial Duration (days)</label><input id="saBilTrialDays" type="number" value="7" />
+              <label>Grace Period (days)</label><input id="saBilGraceDays" type="number" value="3" />
+              <label>Trial Conversation Limit</label><input id="saBilTrialConv" type="number" value="200" />
+              <label>GST / Tax Rate (%)</label><input id="saBilTaxPct" type="number" step="0.01" value="0" />
+              <label>Razorpay Key ID</label><input id="saBilRzpKeyId" placeholder="rzp_live_... or rzp_test_..." />
+              <label>Razorpay Key Secret <span id="saBilRzpSecBadge" class="pill">Not Set</span></label><input id="saBilRzpSecret" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              <label>Razorpay Webhook Secret <span id="saBilRzpWhBadge" class="pill">Not Set</span></label><input id="saBilRzpWhSecret" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              <button type="button" onclick="saveSaBillingSettings()">Save Billing Settings</button>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <h2>Business Subscriptions</h2>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -506,6 +526,10 @@
                 <tbody id="saSubsTableBody"></tbody>
               </table>
             </div>
+          </div>
+          <div class="card">
+            <h2>Recent Payments &amp; Refunds</h2>
+            <div id="saPaymentsTableWrap" class="table-wrap"></div>
           </div>
         </section>
 
@@ -663,10 +687,26 @@
         <!-- 2. WHATSAPP CONNECTIONS -->
         <section id="sec-whatsapp" class="section-view hidden">
           <h1 class="page-title">WhatsApp Connections</h1>
-          <p class="page-sub">Isolated Baileys session per business. Scan QR from WhatsApp → Linked Devices.</p>
+          <p class="page-sub">All plans support BOTH <strong>Baileys QR</strong> and <strong>Official Meta WhatsApp Cloud API</strong> (1 active connection per business by default).</p>
+          <div class="grid" style="margin-bottom:16px">
+            <div class="card span6">
+              <div class="item-head"><h2 style="margin:0">Option A: Baileys (QR Connection)</h2><span class="pill" style="background:rgba(245,158,11,0.18);color:#f59e0b">Unofficial</span></div>
+              <p class="muted" style="font-size:12px">Easy 1-minute QR setup. <strong>Risk Notice:</strong> Not approved by Meta — session disconnects or account restrictions can occur if automated behavior triggers WhatsApp spam detection.</p>
+              <button class="small outline" type="button" onclick="selectWaProvider('baileys')">Use Baileys QR Connection</button>
+            </div>
+            <div class="card span6 card-accent">
+              <div class="item-head"><h2 style="margin:0">Option B: Official WhatsApp Cloud API</h2><span class="pill ok">Meta Official</span></div>
+              <p class="muted" style="font-size:12px">Recommended for commercial reliability. Webhook path: <code>/api/webhooks/whatsapp</code>. Credentials are encrypted with AES-256-GCM at rest.</p>
+              <label>Meta Phone Number ID</label><input id="waCloudPhoneId" placeholder="e.g. 123456789012345" />
+              <label>WhatsApp Business Account (WABA) ID</label><input id="waCloudWabaId" placeholder="e.g. 987654321098765" />
+              <label>Access Token <span id="waCloudTokBadge" class="pill">Not Set</span></label><input id="waCloudToken" type="password" placeholder="EAAG..." autocomplete="new-password" />
+              <label>Webhook Verify Token (optional)</label><input id="waCloudVerifyTok" placeholder="Auto-generated if blank" />
+              <button class="small" type="button" onclick="connectCloudApi()">Connect / Switch to Cloud API</button>
+            </div>
+          </div>
           <div class="grid">
             <div class="card span6 card-gold">
-              <h2>Session Control</h2>
+              <h2>Baileys Session Control</h2>
               <div id="waConnDetails" class="list" style="margin-bottom:14px"></div>
               <div class="btn-row">
                 <button onclick="waReconnect('reconnect')">Reconnect</button>
@@ -676,7 +716,7 @@
               <div id="waQrBox" style="margin-top:16px"></div>
             </div>
             <div class="card span6">
-              <h2>Connection Health & Error Logs</h2>
+              <h2>Connection Health &amp; Error Logs</h2>
               <div id="waHealthLogs" class="list"></div>
             </div>
           </div>
@@ -993,7 +1033,32 @@
           </div>
         </section>
 
-        <!-- 17. BUSINESS SETTINGS -->
+        <!-- 17. BILLING & SUBSCRIPTIONS -->
+        <section id="sec-billing" class="section-view hidden">
+          <h1 class="page-title">Billing, Plans &amp; Usage</h1>
+          <p class="page-sub">Manage your ReplySetu subscription, 7-day free trial, monthly conversation quota, and downloadable invoices. All plans include both Baileys QR and Official Cloud API.</p>
+          <div class="grid" style="margin-bottom:16px">
+            <div class="card span6" id="bizSubStatusCard"><h2>Current Subscription</h2><div id="bizSubStatusBody" class="list"></div></div>
+            <div class="card span6" id="bizUsageCard"><h2>24h Conversation Usage Meter</h2><div id="bizUsageBody" class="list"></div></div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="item-head" style="margin-bottom:12px">
+              <h2 style="margin:0">Choose Your ReplySetu Plan</h2>
+              <div class="btn-row">
+                <select id="bizBillCycle" style="width:auto;margin:0"><option value="monthly">Monthly Billing</option><option value="annual">Annual Billing (Save ~17%)</option></select>
+                <input id="bizCouponCode" placeholder="Coupon code (optional)" style="width:165px;margin:0" />
+              </div>
+            </div>
+            <div id="bizPlansGrid" class="grid"></div>
+            <pre id="bizCheckoutOut" class="out hidden" style="margin-top:12px"></pre>
+          </div>
+          <div class="grid">
+            <div class="card span6"><h2>Payment History</h2><div id="bizPaymentsList" class="list"></div></div>
+            <div class="card span6"><h2>Tax Invoices</h2><div id="bizInvoicesList" class="list"></div></div>
+          </div>
+        </section>
+
+        <!-- 18. BUSINESS SETTINGS -->
         <section id="sec-settings" class="section-view hidden">
           <h1 class="page-title">Business Settings</h1>
           <p class="page-sub">Configure business identity, address, slot schedule, optional AI escalation, and Google Sheets/Webhooks.</p>

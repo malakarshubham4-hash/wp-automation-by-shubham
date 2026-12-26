@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
 const waManager = require('../whatsapp/manager');
+const connManager = require('../whatsapp/connection-manager');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -79,6 +80,65 @@ router.post('/api/logout', requireAuth, requireRole('business_admin'), async (re
     return res.json({ ok: true });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Unified Provider-Independent WhatsApp Connection APIs (Baileys + Official Cloud API)
+router.get('/api/whatsapp/connections', requireAuth, async (req, res) => {
+  try {
+    const info = await connManager.listConnections(req.tenantId);
+    return res.json({ ok: true, ...info });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.get('/api/whatsapp/status', requireAuth, async (req, res) => {
+  try {
+    const info = await connManager.listConnections(req.tenantId);
+    const active = info.connections.find(c => c.provider === info.primaryProvider) || info.connections[0];
+    return res.json({ ok: true, primaryProvider: info.primaryProvider, status: active });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/api/whatsapp/connect', requireAuth, requireRole('business_admin'), async (req, res) => {
+  try {
+    const provider = String(req.body?.provider || 'baileys').toLowerCase();
+    const out = await connManager.connectProvider({
+      businessId: req.tenantId,
+      provider,
+      config: req.body?.config || req.body || {},
+      authorizeSwitch: req.body?.authorizeSwitch === true,
+      acknowledgeBaileysRisk: req.body?.acknowledgeBaileysRisk === true
+    });
+    await repo.writeAuditLog({
+      businessId: req.tenantId, userId: req.auth.userId, userEmail: req.auth.email, userRole: req.auth.role,
+      action: 'whatsapp.provider_connect', resourceType: 'whatsapp_connection', resourceId: `${req.tenantId}:${provider}`,
+      details: { provider, authorizeSwitch: req.body?.authorizeSwitch === true }, ipAddress: req.ip
+    });
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return res.status(err.status || 500).json({ ok: false, code: err.code || undefined, error: err.message });
+  }
+});
+
+router.post('/api/whatsapp/disconnect', requireAuth, requireRole('business_admin'), async (req, res) => {
+  try {
+    const out = await connManager.disconnectProvider(req.tenantId, req.body?.provider || null);
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return res.status(err.status || 500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/api/whatsapp/reconnect', requireAuth, requireRole('business_admin'), async (req, res) => {
+  try {
+    const out = await connManager.reconnectProvider(req.tenantId, req.body?.provider || null, { mode: req.body?.mode || 'reconnect' });
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return res.status(err.status || 500).json({ ok: false, error: err.message });
   }
 });
 

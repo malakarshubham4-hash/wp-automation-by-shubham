@@ -1,5 +1,6 @@
 const db = require('../db/client');
 const repo = require('../db/repositories');
+const { checkAutomationQuota, recordAutomatedConversation } = require('../services/usage');
 const { CONVERSATION_FLOWS } = require('../config/presets');
 const {
   normalizeText,
@@ -354,6 +355,32 @@ async function processCustomerMessage(businessId, jid, payload, sendFn) {
   if (conv.bot_paused || conv.human_takeover) {
     return { status: 'bot_paused_for_human' };
   }
+
+  // 1b. SUBSCRIPTION & 24-HOUR CONVERSATION QUOTA CHECK
+  // Only enforces on automated outbound replies; inbound messages & human inbox stay open!
+  const customerKey = cleanPhone(jid) || jid;
+  const quota = await checkAutomationQuota(businessId, customerKey);
+  if (!quota.allowed) {
+    return {
+      status: quota.reason === 'SUBSCRIPTION_INACTIVE' ? 'subscription_inactive_paused' : 'quota_exceeded_paused',
+      quota
+    };
+  }
+
+  // Wrap sendFn so automated replies record exactly 1 conversation per unique customer per 24h window
+  const rawSendFn = sendFn;
+  sendFn = async (bId, to, replyText, opts = {}) => {
+    const out = await rawSendFn(bId, to, replyText, opts);
+    if (opts?.senderType !== 'staff') {
+      await recordAutomatedConversation({
+        businessId: bId,
+        customerKey: cleanPhone(to) || to,
+        externalMessageId: payload?.externalId || null,
+        channel: payload?.channel || 'baileys'
+      }).catch(() => {});
+    }
+    return out;
+  };
 
   const normalized = normalizeText(text);
 

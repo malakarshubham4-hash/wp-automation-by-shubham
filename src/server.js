@@ -14,6 +14,9 @@ const { nowISO } = require('./utils/text');
 const authRoutes = require('./routes/auth');
 const superAdminRoutes = require('./routes/superadmin');
 const whatsappRoutes = require('./routes/whatsapp');
+const whatsappWebhookRoutes = require('./routes/whatsapp-webhooks');
+const billingRoutes = require('./routes/billing');
+const { runSubscriptionLifecyclePass } = require('./services/subscriptions');
 const inboxRoutes = require('./routes/inbox');
 const bookingsRoutes = require('./routes/bookings');
 const restaurantRoutes = require('./routes/restaurant');
@@ -31,7 +34,12 @@ function createApp() {
 
   app.use(buildHelmetMiddleware());
   app.use(buildCorsMiddleware());
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({
+    limit: '15mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    }
+  }));
   app.use(express.urlencoded({ extended: true }));
   app.use('/api', apiLimiter);
 
@@ -49,6 +57,8 @@ function createApp() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/superadmin', superAdminRoutes);
+  app.use('/', billingRoutes);
+  app.use('/', whatsappWebhookRoutes);
   app.use('/', whatsappRoutes);
   app.use('/api/inbox', inboxRoutes);
   app.use('/api', bookingsRoutes);
@@ -128,6 +138,10 @@ async function startServer(options = {}) {
   await waManager.startAllActiveBusinesses();
 
   const reminderInterval = setInterval(runAppointmentReminderPass, 15 * 60 * 1000);
+  const billingInterval = setInterval(() => {
+    runSubscriptionLifecyclePass().catch(() => {});
+  }, 60 * 60 * 1000);
+  if (typeof billingInterval.unref === 'function') billingInterval.unref();
   if (reminderInterval.unref) reminderInterval.unref();
 
   const app = createApp();

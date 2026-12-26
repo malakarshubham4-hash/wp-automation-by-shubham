@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const db = require('./client');
 const env = require('../config/env');
 const { ALL_MODULES, DEFAULT_MODULES_BY_TYPE, BUSINESS_PRESETS } = require('../config/presets');
+const { LOCKED_PLANS } = require('../config/plans');
 const { makeId, nowISO } = require('../utils/text');
 
 const MIGRATIONS = [
@@ -510,6 +511,244 @@ const MIGRATIONS = [
       );
       CREATE INDEX IF NOT EXISTS idx_login_otps_lookup ON login_otps(user_id, created_at DESC);
     `
+  },
+  {
+    id: '007_saas_billing_and_connections',
+    sql: `
+      CREATE TABLE IF NOT EXISTS plans (
+        id TEXT PRIMARY KEY,
+        slug TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        tagline TEXT NOT NULL DEFAULT '',
+        monthly_price_paise INTEGER NOT NULL DEFAULT 0,
+        annual_price_paise INTEGER NOT NULL DEFAULT 0,
+        setup_fee_paise INTEGER NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        is_custom BOOLEAN NOT NULL DEFAULT FALSE,
+        is_public BOOLEAN NOT NULL DEFAULT TRUE,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        conversation_limit INTEGER NOT NULL DEFAULT 500,
+        max_workflows INTEGER NOT NULL DEFAULT 3,
+        max_staff_accounts INTEGER NOT NULL DEFAULT 1,
+        max_whatsapp_connections INTEGER NOT NULL DEFAULT 1,
+        max_locations INTEGER NOT NULL DEFAULT 1,
+        allow_baileys BOOLEAN NOT NULL DEFAULT TRUE,
+        allow_cloud_api BOOLEAN NOT NULL DEFAULT TRUE,
+        metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS plan_features (
+        plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        feature_key TEXT NOT NULL,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        limit_value INTEGER,
+        PRIMARY KEY (plan_id, feature_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS subscriptions (
+        id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        plan_id TEXT NOT NULL REFERENCES plans(id),
+        status TEXT NOT NULL DEFAULT 'trialing',
+        billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+        provider TEXT NOT NULL DEFAULT 'razorpay',
+        provider_subscription_id TEXT,
+        provider_customer_id TEXT,
+        trial_started_at TIMESTAMPTZ,
+        trial_ends_at TIMESTAMPTZ,
+        current_period_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        current_period_end TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days'),
+        grace_ends_at TIMESTAMPTZ,
+        cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+        canceled_at TIMESTAMPTZ,
+        suspended_at TIMESTAMPTZ,
+        setup_fee_paid BOOLEAN NOT NULL DEFAULT FALSE,
+        setup_fee_waived BOOLEAN NOT NULL DEFAULT FALSE,
+        trial_conversation_limit INTEGER,
+        metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_subscriptions_business ON subscriptions(business_id);
+      CREATE INDEX IF NOT EXISTS idx_subscriptions_status_end ON subscriptions(status, current_period_end);
+
+      CREATE TABLE IF NOT EXISTS subscription_events (
+        id TEXT PRIMARY KEY,
+        subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        event_type TEXT NOT NULL,
+        from_status TEXT,
+        to_status TEXT,
+        from_plan_id TEXT,
+        to_plan_id TEXT,
+        actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        details JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_sub_events_biz ON subscription_events(business_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS coupons (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        discount_type TEXT NOT NULL DEFAULT 'percent',
+        discount_value INTEGER NOT NULL DEFAULT 0,
+        applies_to TEXT NOT NULL DEFAULT 'all',
+        max_redemptions INTEGER,
+        redeemed_count INTEGER NOT NULL DEFAULT 0,
+        expires_at TIMESTAMPTZ,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS setup_charges (
+        id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+        plan_id TEXT NOT NULL REFERENCES plans(id),
+        amount_paise INTEGER NOT NULL DEFAULT 0,
+        tax_paise INTEGER NOT NULL DEFAULT 0,
+        total_paise INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        payment_id TEXT,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_setup_charge_paid_biz
+        ON setup_charges(business_id)
+        WHERE status = 'paid';
+
+      CREATE TABLE IF NOT EXISTS payments (
+        id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+        plan_id TEXT REFERENCES plans(id),
+        billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+        payment_type TEXT NOT NULL DEFAULT 'subscription',
+        provider TEXT NOT NULL DEFAULT 'razorpay',
+        provider_order_id TEXT,
+        provider_payment_id TEXT,
+        provider_signature TEXT,
+        subscription_amount_paise INTEGER NOT NULL DEFAULT 0,
+        setup_fee_paise INTEGER NOT NULL DEFAULT 0,
+        discount_paise INTEGER NOT NULL DEFAULT 0,
+        tax_paise INTEGER NOT NULL DEFAULT 0,
+        total_paise INTEGER NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        coupon_code TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'created',
+        method TEXT NOT NULL DEFAULT '',
+        refunded_paise INTEGER NOT NULL DEFAULT 0,
+        refund_reason TEXT NOT NULL DEFAULT '',
+        refunded_at TIMESTAMPTZ,
+        idempotency_key TEXT,
+        metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_payments_provider_pid
+        ON payments(provider, provider_payment_id)
+        WHERE provider_payment_id IS NOT NULL AND provider_payment_id <> '';
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_payments_idempotency
+        ON payments(idempotency_key)
+        WHERE idempotency_key IS NOT NULL AND idempotency_key <> '';
+      CREATE INDEX IF NOT EXISTS idx_payments_biz_created ON payments(business_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS invoices (
+        id TEXT PRIMARY KEY,
+        invoice_number TEXT UNIQUE NOT NULL,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        payment_id TEXT REFERENCES payments(id) ON DELETE SET NULL,
+        subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+        plan_name TEXT NOT NULL DEFAULT '',
+        line_items JSONB NOT NULL DEFAULT '[]'::jsonb,
+        subtotal_paise INTEGER NOT NULL DEFAULT 0,
+        discount_paise INTEGER NOT NULL DEFAULT 0,
+        tax_rate_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+        tax_paise INTEGER NOT NULL DEFAULT 0,
+        total_paise INTEGER NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        status TEXT NOT NULL DEFAULT 'paid',
+        issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_invoices_biz ON invoices(business_id, issued_at DESC);
+
+      CREATE TABLE IF NOT EXISTS payment_webhooks (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL DEFAULT 'razorpay',
+        event_id TEXT NOT NULL,
+        event_type TEXT NOT NULL DEFAULT '',
+        signature_valid BOOLEAN NOT NULL DEFAULT FALSE,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        status TEXT NOT NULL DEFAULT 'received',
+        error_message TEXT,
+        processed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (provider, event_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS usage_records (
+        id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+        period_start TIMESTAMPTZ NOT NULL,
+        period_end TIMESTAMPTZ NOT NULL,
+        conversations_used INTEGER NOT NULL DEFAULT 0,
+        conversation_limit INTEGER NOT NULL DEFAULT 500,
+        warned_80_at TIMESTAMPTZ,
+        paused_100_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (business_id, period_start)
+      );
+      CREATE INDEX IF NOT EXISTS idx_usage_records_biz_period ON usage_records(business_id, period_end DESC);
+
+      CREATE TABLE IF NOT EXISTS usage_events (
+        id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        usage_record_id TEXT NOT NULL REFERENCES usage_records(id) ON DELETE CASCADE,
+        customer_key TEXT NOT NULL,
+        window_bucket TEXT NOT NULL,
+        external_message_id TEXT,
+        channel TEXT NOT NULL DEFAULT 'baileys',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (business_id, customer_key, window_bucket)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_usage_events_ext_msg
+        ON usage_events(business_id, external_message_id)
+        WHERE external_message_id IS NOT NULL AND external_message_id <> '';
+
+      CREATE TABLE IF NOT EXISTS whatsapp_connections (
+        id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL DEFAULT 'baileys',
+        status TEXT NOT NULL DEFAULT 'disconnected',
+        is_primary BOOLEAN NOT NULL DEFAULT TRUE,
+        phone_number TEXT NOT NULL DEFAULT '',
+        phone_number_id TEXT NOT NULL DEFAULT '',
+        waba_id TEXT NOT NULL DEFAULT '',
+        access_token_enc TEXT NOT NULL DEFAULT '',
+        verify_token_enc TEXT NOT NULL DEFAULT '',
+        webhook_verified_at TIMESTAMPTZ,
+        last_connected_at TIMESTAMPTZ,
+        last_error TEXT,
+        risk_acknowledged_at TIMESTAMPTZ,
+        metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (business_id, provider)
+      );
+      CREATE INDEX IF NOT EXISTS idx_wa_conn_phone_id
+        ON whatsapp_connections(phone_number_id)
+        WHERE phone_number_id <> '';
+      CREATE INDEX IF NOT EXISTS idx_wa_conn_biz_primary ON whatsapp_connections(business_id, is_primary);
+    `
   }
 ];
 
@@ -663,8 +902,50 @@ async function seedRolesAndDefaults(tx) {
       allowSelfSignup: true,
       defaultPlan: 'starter',
       maxBusinesses: 500,
+      trialDays: 7,
+      graceDays: 3,
+      trialConversationLimit: 200,
+      taxRatePercent: env.GST_RATE_PERCENT || 0,
+      customCategories: [],
       updatedAt: nowISO()
     })]
+  );
+
+  // Seed locked SaaS pricing plans & features (Starter, Growth, Business, Enterprise)
+  // Uses ON CONFLICT DO NOTHING so Super Admin price edits are NEVER overwritten on restart.
+  for (const plan of LOCKED_PLANS) {
+    await tx.query(
+      `INSERT INTO plans (
+         id, slug, name, tagline, monthly_price_paise, annual_price_paise, setup_fee_paise,
+         currency, is_custom, is_public, active, sort_order,
+         conversation_limit, max_workflows, max_staff_accounts, max_whatsapp_connections, max_locations,
+         allow_baileys, allow_cloud_api
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        plan.id, plan.slug, plan.name, plan.tagline,
+        plan.monthly_price_paise, plan.annual_price_paise, plan.setup_fee_paise,
+        plan.currency, plan.is_custom, plan.is_public, plan.active, plan.sort_order,
+        plan.conversation_limit, plan.max_workflows, plan.max_staff_accounts,
+        plan.max_whatsapp_connections, plan.max_locations,
+        plan.allow_baileys, plan.allow_cloud_api
+      ]
+    );
+    for (const [fKey, fEnabled] of Object.entries(plan.features || {})) {
+      await tx.query(
+        `INSERT INTO plan_features (plan_id, feature_key, enabled)
+         VALUES ($1, $2, $3) ON CONFLICT (plan_id, feature_key) DO NOTHING`,
+        [plan.id, fKey, !!fEnabled]
+      );
+    }
+  }
+
+  // Ensure every existing business has a default whatsapp_connections row (Baileys)
+  await tx.query(
+    `INSERT INTO whatsapp_connections (id, business_id, provider, status, is_primary)
+     SELECT 'wac_' || id || '_baileys', id, 'baileys', 'disconnected', TRUE
+     FROM businesses
+     ON CONFLICT (business_id, provider) DO NOTHING`
   );
 }
 
