@@ -1803,6 +1803,17 @@ function copyTextValue(val, msg = 'Copied!') {
   navigator.clipboard?.writeText(val).then(() => toast(msg)).catch(() => toast(val));
 }
 
+async function saClearSecret(which) {
+  const payload = {};
+  if (which === 'brevo') payload.clearBrevoKey = true;
+  else if (which === 'resend') payload.clearResendKey = true;
+  else if (which === 'google') payload.clearGoogleSecret = true;
+  else if (which === 'smtp') payload.clearSmtpPass = true;
+  await api('/api/superadmin/config', { method: 'PUT', body: JSON.stringify(payload) });
+  toast(`${which.toUpperCase()} secret cleared`);
+  await loadSaSettings();
+}
+
 async function saSendTestEmail() {
   try {
     const to = document.getElementById('saTestEmailTo')?.value?.trim() || state.user?.email || '';

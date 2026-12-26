@@ -534,9 +534,9 @@
               <hr style="border-color:var(--bm-border);margin:14px 0" />
               <h3 style="margin:0 0 8px;font-size:14px">Email OTP Delivery (HTTPS API or SMTP) <span id="saSmtpStatusBadge" class="pill">Not Configured</span></h3>
               <p class="muted" style="font-size:11px;margin:0 0 8px">Render Free blocks outbound SMTP ports (25/465/587). Use a free <strong>Brevo</strong> or <strong>Resend</strong> API Key (HTTPS port 443) for reliable free email OTP on Render.</p>
-              <label>Brevo API Key (Free 300 emails/day — recommended for Render Free) <span id="saBrevoBadge" class="pill">Not Set</span></label>
+              <label>Brevo API Key (Free 300 emails/day — recommended for Render Free) <span id="saBrevoBadge" class="pill">Not Set</span> <button type="button" class="small secondary" onclick="saClearSecret('brevo')" style="padding:2px 8px;margin-left:4px">Clear</button></label>
               <input id="saCfgBrevoApiKey" type="password" placeholder="xkeysib-..." autocomplete="new-password" />
-              <label>Resend API Key (Optional) <span id="saResendBadge" class="pill">Not Set</span></label>
+              <label>Resend API Key (Optional) <span id="saResendBadge" class="pill">Not Set</span> <button type="button" class="small secondary" onclick="saClearSecret('resend')" style="padding:2px 8px;margin-left:4px">Clear</button></label>
               <input id="saCfgResendApiKey" type="password" placeholder="re_..." autocomplete="new-password" />
               <label>From Email (Required for Brevo / Resend / SMTP)</label>
               <input id="saCfgSmtpFrom" placeholder="ReplySetu <noreply@yourdomain.com>" />

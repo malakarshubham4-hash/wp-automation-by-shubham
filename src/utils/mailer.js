@@ -57,7 +57,7 @@ async function resolveSmtpConfig(overrideConfig = null) {
     smtpConfigured,
     brevoConfigured,
     resendConfigured,
-    configured: resendConfigured || brevoConfigured || smtpConfigured
+    configured: brevoConfigured || resendConfigured || smtpConfigured
   };
 }
 
@@ -296,8 +296,15 @@ async function sendMail({ to, subject, text, html }, overrideConfig = null) {
     err.code = 'SMTP_NOT_CONFIGURED';
     throw err;
   }
-  if (cfg.resendConfigured) return sendViaResendApi(cfg, { to, subject, text, html });
+  // Prefer Brevo (works with Gmail without custom domain) when key is valid/set,
+  // and ignore obviously malformed keys pasted in the wrong provider box.
+  const validBrevo = cfg.brevoConfigured && /^xkeysib-/i.test(cfg.brevoApiKey);
+  const validResend = cfg.resendConfigured && /^re_/i.test(cfg.resendApiKey);
+
+  if (validBrevo) return sendViaBrevoApi(cfg, { to, subject, text, html });
+  if (validResend) return sendViaResendApi(cfg, { to, subject, text, html });
   if (cfg.brevoConfigured) return sendViaBrevoApi(cfg, { to, subject, text, html });
+  if (cfg.resendConfigured) return sendViaResendApi(cfg, { to, subject, text, html });
   return sendViaRawSmtp(cfg, { to, subject, text, html });
 }
 
