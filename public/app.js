@@ -2552,12 +2552,68 @@ async function quickSendMsg() {
 
 // === WHATSAPP CONNECTIONS ===
 async function loadWhatsAppSection() {
-  const [st, qrRes] = await Promise.all([api('/api/status'), api('/api/qr')]);
+  const [st, qrRes, connRes] = await Promise.all([
+    api('/api/status'),
+    api('/api/qr'),
+    api('/api/whatsapp/connections').catch(() => null)
+  ]);
+
+  const cloud = connRes?.connections?.find(c => c.provider === 'cloud_api') || null;
+  const primaryProvider = connRes?.primaryProvider || 'baileys';
+
+  const webhookPrev = document.getElementById('waCloudWebhookPreview');
+  if (webhookPrev) webhookPrev.textContent = window.location.origin + '/api/webhooks/whatsapp';
+
+  const tokBadge = document.getElementById('waCloudTokBadge');
+  if (tokBadge && cloud) {
+    if (cloud.connection === 'connected' && cloud.accessTokenSet) {
+      tokBadge.textContent = 'Connected ✓';
+      tokBadge.className = 'pill ok';
+    } else if (cloud.accessTokenSet) {
+      tokBadge.textContent = 'Configured ✓';
+      tokBadge.className = 'pill ok';
+    } else {
+      tokBadge.textContent = 'Not Set';
+      tokBadge.className = 'pill';
+    }
+  }
+
+  const cloudStatusBadge = document.getElementById('waCloudStatusBadge');
+  if (cloudStatusBadge && cloud) {
+    if (cloud.connection === 'connected') {
+      cloudStatusBadge.textContent = primaryProvider === 'cloud_api' ? '✓ Connected (Primary)' : '✓ Connected';
+      cloudStatusBadge.className = 'pill ok';
+    } else if (cloud.lastError) {
+      cloudStatusBadge.textContent = 'Error';
+      cloudStatusBadge.className = 'pill danger';
+    } else {
+      cloudStatusBadge.textContent = 'Meta Official';
+      cloudStatusBadge.className = 'pill ok';
+    }
+  }
+
+  const phoneInp = document.getElementById('waCloudPhoneId');
+  const wabaInp = document.getElementById('waCloudWabaId');
+  if (phoneInp && !phoneInp.value && cloud?.phoneNumberId) phoneInp.value = cloud.phoneNumberId;
+  if (wabaInp && !wabaInp.value && cloud?.wabaId) wabaInp.value = cloud.wabaId;
+
+  const topWa = document.getElementById('topWaBadge');
+  if (topWa) {
+    if (primaryProvider === 'cloud_api' && cloud?.connection === 'connected') {
+      topWa.textContent = `WA: Cloud API Connected ✓`;
+      topWa.className = 'pill ok';
+    } else {
+      topWa.textContent = `WA: ${st.connection || 'disconnected'}`;
+      topWa.className = 'pill ' + (st.connection === 'open' ? 'ok' : '');
+    }
+  }
+
   document.getElementById('waConnDetails').innerHTML = `
-    <div class="item"><strong>Status:</strong> <span class="pill ${esc(st.connection)}">${esc(st.connection)}</span></div>
-    <div class="item"><strong>Connected Number:</strong> ${esc(st.phoneNumber || 'Not linked')}</div>
+    <div class="item"><strong>Active Provider:</strong> <span class="pill ok">${esc(primaryProvider === 'cloud_api' ? 'Official Cloud API' : 'Baileys QR')}</span></div>
+    <div class="item"><strong>Baileys Status:</strong> <span class="pill ${esc(st.connection)}">${esc(st.connection)}</span></div>
+    <div class="item"><strong>Connected Number:</strong> ${esc((primaryProvider === 'cloud_api' && cloud?.phoneNumber) || st.phoneNumber || 'Not linked')}</div>
     <div class="item"><strong>Reconnect Attempts:</strong> ${st.reconnectAttempts || 0}</div>
-    <div class="item"><strong>Last Error:</strong> ${esc(st.lastError || 'None')}</div>
+    <div class="item"><strong>Last Error:</strong> ${esc((primaryProvider === 'cloud_api' && cloud?.lastError) || st.lastError || 'None')}</div>
   `;
   const qrBox = document.getElementById('waQrBox');
   qrBox.innerHTML = qrRes.qrDataUrl
