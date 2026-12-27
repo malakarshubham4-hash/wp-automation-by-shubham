@@ -1538,7 +1538,7 @@ router.post('/access/end', async (req, res) => {
 // 9. PLATFORM CONFIG & CUSTOM CATEGORIES
 // ==================================================
 const { sendMail, formatMailerError } = require('../utils/mailer');
-const { encryptSecret, getVaultStatus } = require('../utils/crypto-vault');
+const { encryptSecret, decryptSecret, getVaultStatus } = require('../utils/crypto-vault');
 const env = require('../config/env');
 
 function sanitizePlatformConfig(cfg = {}) {
@@ -1547,8 +1547,18 @@ function sanitizePlatformConfig(cfg = {}) {
   const hasSmtpPass = !!(safe.smtpPass || env.SMTP_PASS);
   const hasBrevoKey = !!(safe.brevoApiKey || process.env.BREVO_API_KEY);
   const hasResendKey = !!(safe.resendApiKey || process.env.RESEND_API_KEY);
-  const hasMetaVerifyToken = !!(safe.metaVerifyTokenEnc || safe.metaVerifyToken || env.META_VERIFY_TOKEN);
-  const hasMetaAppSecret = !!(safe.metaAppSecretEnc || safe.metaAppSecret || env.META_APP_SECRET);
+  const hasMetaVerifyToken = !!String(
+    env.META_VERIFY_TOKEN
+    || (safe.metaVerifyTokenEnc ? decryptSecret(safe.metaVerifyTokenEnc) : '')
+    || safe.metaVerifyToken
+    || ''
+  ).trim();
+  const hasMetaAppSecret = !!String(
+    env.META_APP_SECRET
+    || (safe.metaAppSecretEnc ? decryptSecret(safe.metaAppSecretEnc) : '')
+    || safe.metaAppSecret
+    || ''
+  ).trim();
   const vault = getVaultStatus();
   const effGoogleClientId = String(env.GOOGLE_CLIENT_ID || safe.googleClientId || '').trim();
   const effSmtpHost = String(safe.smtpHost || env.SMTP_HOST || '').trim();
