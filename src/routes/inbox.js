@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
-const waManager = require('../whatsapp/manager');
+const { sendTextUnified } = require('../whatsapp/connection-manager');
 const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { normalizeJid, nowISO } = require('../utils/text');
 
@@ -63,7 +63,7 @@ router.post('/conversations/:jid/reply', requireRole('staff'), async (req, res) 
       });
     }
 
-    const result = await waManager.sendText(req.tenantId, jid, text, {
+    const result = await sendTextUnified(req.tenantId, jid, text, {
       senderType: 'staff',
       staffUserId: req.auth.userId,
       bypassThrottle: true

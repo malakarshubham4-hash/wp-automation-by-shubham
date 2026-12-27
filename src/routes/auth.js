@@ -10,6 +10,7 @@ const { authLimiter } = require('../middleware/security');
 const { makeId, parseIndianMobile, parsePhoneText, cleanPhone } = require('../utils/text');
 const { generateBase32Secret, verifyTotpCode, buildOtpAuthUri } = require('../utils/totp');
 const { THEMES, resolveBusinessTheme, getPlatformThemeSettings } = require('../config/themes');
+const { sendTextUnified } = require('../whatsapp/connection-manager');
 const { DEFAULT_BUSINESS_CATEGORIES } = require('../config/presets');
 const waManager = require('../whatsapp/manager');
 const { isSmtpConfigured, sendOtpEmail } = require('../utils/mailer');
@@ -521,7 +522,7 @@ router.post('/otp/request', authLimiter, async (req, res) => {
         try {
           const st = waManager.getTenantState(bId);
           if (st?.connection === 'open' || waManager.testTransport) {
-            await waManager.sendText(bId, `${waTargetPhone}@s.whatsapp.net`, otpMsg, { senderType: 'system', bypassThrottle: true });
+            await sendTextUnified(bId, `${waTargetPhone}@s.whatsapp.net`, otpMsg, { senderType: 'system', bypassThrottle: true });
             deliveredVia = 'whatsapp';
             break;
           }

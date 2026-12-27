@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
-const waManager = require('../whatsapp/manager');
+const { sendTextUnified } = require('../whatsapp/connection-manager');
 const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { csvEscape } = require('../utils/text');
 const { normalizeSlot, slotsForDate } = require('../utils/datetime');
@@ -155,7 +155,7 @@ router.put('/appointments/:id/status', requireAuth, requireModule('appointments'
         reason: req.body?.staffNotes || ''
       });
       if (msg) {
-        await waManager.sendText(req.tenantId, apt.jid, msg, { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
+        await sendTextUnified(req.tenantId, apt.jid, msg, { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
         waNotified = true;
       }
     } catch (err) {
@@ -238,7 +238,7 @@ router.put('/bookings/:id', requireAuth, requireModule('bookings'), requireRole(
         reason: req.body?.staffNotes || ''
       });
       if (msg) {
-        await waManager.sendText(req.tenantId, updatedBooking.jid, msg, { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
+        await sendTextUnified(req.tenantId, updatedBooking.jid, msg, { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
         waNotified = true;
       }
     } catch (_) {}

@@ -69,7 +69,10 @@ router.post('/api/webhooks/whatsapp', async (req, res) => {
           [phoneNumberId]
         );
         const businessId = connRes.rows[0]?.business_id;
-        if (!businessId) continue;
+        if (!businessId) {
+          console.warn('[WA_CLOUD_WEBHOOK] No business linked for phone_number_id:', phoneNumberId);
+          continue;
+        }
 
         // 1. Handle delivery status updates
         const statuses = Array.isArray(value?.statuses) ? value.statuses : [];
@@ -91,7 +94,7 @@ router.post('/api/webhooks/whatsapp', async (req, res) => {
           if (!from || !text) continue;
 
           const jid = `${from}@s.whatsapp.net`;
-          const inserted = await repo.saveMessage(businessId, {
+          const inserted = await repo.recordMessage(businessId, {
             externalId: extId,
             jid,
             phone: from,
@@ -102,15 +105,31 @@ router.post('/api/webhooks/whatsapp', async (req, res) => {
             msgType: msg?.type || 'text',
             deliveryStatus: 'received'
           });
-          if (inserted?.duplicate) continue;
+          if (!inserted?.inserted) continue;
 
-          await processCustomerMessage(
-            businessId,
-            jid,
-            { text, externalId: extId, fromPhone: from, channel: 'cloud_api' },
-            (bId, to, replyText, opts) => sendTextUnified(bId, to, replyText, { ...opts, provider: 'cloud_api' })
-          );
-          results.push({ businessId, extId, status: 'processed' });
+          try {
+            const outcome = await processCustomerMessage(
+              businessId,
+              jid,
+              { text, externalId: extId, fromPhone: from, channel: 'cloud_api' },
+              (bId, to, replyText, opts) => sendTextUnified(bId, to, replyText, { ...opts, provider: 'cloud_api' })
+            );
+            console.log('[WA_CLOUD_INBOUND]', { businessId, phoneNumberId, from, status: outcome?.status });
+            if (outcome?.status === 'subscription_inactive_paused' || outcome?.status === 'quota_exceeded_paused') {
+              await db.query(
+                `UPDATE whatsapp_connections SET last_error = $2, updated_at = NOW() WHERE business_id = $1 AND provider = 'cloud_api'`,
+                [businessId, `Auto-reply paused: ${outcome.status}`]
+              ).catch(() => {});
+            }
+            results.push({ businessId, extId, status: outcome?.status || 'processed' });
+          } catch (procErr) {
+            console.error('[WA_CLOUD_REPLY_ERR]', { businessId, from, error: procErr.message });
+            await db.query(
+              `UPDATE whatsapp_connections SET last_error = $2, updated_at = NOW() WHERE business_id = $1 AND provider = 'cloud_api'`,
+              [businessId, procErr.message]
+            ).catch(() => {});
+            results.push({ businessId, extId, status: 'error', error: procErr.message });
+          }
         }
       }
     }

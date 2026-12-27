@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/client');
 const repo = require('../db/repositories');
-const waManager = require('../whatsapp/manager');
+const { sendTextUnified } = require('../whatsapp/connection-manager');
 const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { normalizeJid, cleanPhone, renderTemplate, csvEscape, makeId, sleep } = require('../utils/text');
 
@@ -189,7 +189,7 @@ router.post('/campaigns', requireAuth, requireModule('campaigns'), requireRole('
       const target = normalizeJid(to);
       const c = allContacts.find(x => x.jid === target) || { phone: cleanPhone(target) };
       const msg = renderTemplate(rawMessage, c, biz?.settings || {});
-      const r = await waManager.sendText(req.tenantId, target, msg, { senderType: 'staff', staffUserId: req.auth.userId });
+      const r = await sendTextUnified(req.tenantId, target, msg, { senderType: 'staff', staffUserId: req.auth.userId });
       sent++;
       results.push({ to: target, ok: true, id: r.id });
     } catch (err) {
@@ -217,7 +217,7 @@ router.post('/send', requireAuth, requireRole('staff'), async (req, res) => {
   try {
     const to = req.body?.to || req.body?.phone || req.body?.jid;
     const message = req.body?.message || req.body?.text;
-    const result = await waManager.sendText(req.tenantId, to, message, {
+    const result = await sendTextUnified(req.tenantId, to, message, {
       senderType: 'staff',
       staffUserId: req.auth.userId
     });
@@ -237,7 +237,7 @@ router.post('/broadcast', requireAuth, requireRole('staff'), async (req, res) =>
   const results = [];
   for (const to of recipients) {
     try {
-      const r = await waManager.sendText(req.tenantId, to, message, { senderType: 'staff', staffUserId: req.auth.userId });
+      const r = await sendTextUnified(req.tenantId, to, message, { senderType: 'staff', staffUserId: req.auth.userId });
       results.push({ to, ok: true, result: r });
     } catch (err) {
       results.push({ to, ok: false, error: err.message });

@@ -197,7 +197,7 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
 
     // Record outbound Cloud API message so Shared Inbox displays bot/staff replies too
     const jid = `${phone}@s.whatsapp.net`;
-    await repo.saveMessage(businessId, {
+    await repo.recordMessage(businessId, {
       externalId: out.id || null,
       jid,
       phone,

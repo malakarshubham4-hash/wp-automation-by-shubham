@@ -5,7 +5,7 @@ const path = require('path');
 const db = require('../db/client');
 const env = require('../config/env');
 const repo = require('../db/repositories');
-const waManager = require('../whatsapp/manager');
+const { sendTextUnified } = require('../whatsapp/connection-manager');
 const { requireAuth, requireRole, requireModule } = require('../middleware/auth');
 const { uploadPdfMiddleware, uploadLimiter } = require('../middleware/security');
 const { extractMenuFromPdfBuffer } = require('../utils/pdf-menu');
@@ -322,7 +322,7 @@ router.put('/orders/:id/status', requireAuth, requireModule('orders'), requireRo
         rejected: `Sorry! Filhaal aapki order request accept nahi ho paayi.\n\nMore information ke liye hamare staff se baat kar sakte hain.`,
         cancelled: `Aapka order ${order.id} cancel kar diya gaya hai.`
       };
-      await waManager.sendText(req.tenantId, order.jid, msgMap[status], { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
+      await sendTextUnified(req.tenantId, order.jid, msgMap[status], { senderType: 'staff', staffUserId: req.auth.userId, bypassThrottle: true });
       waNotified = true;
     } catch (_) {}
   }
