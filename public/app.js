@@ -2148,9 +2148,17 @@ async function loadSaSettings() {
     vBadge.className = 'pill ' + (cfg.vaultDedicatedKeySet ? 'ok' : '');
   }
   const mvBadge = document.getElementById('saMetaVerifyBadge');
-  if (mvBadge) { mvBadge.textContent = cfg.metaVerifyTokenSet ? 'Configured' : 'Not Set'; mvBadge.className = 'pill ' + (cfg.metaVerifyTokenSet ? 'ok' : ''); }
+  if (mvBadge) {
+    const src = cfg.metaVerifyTokenSource === 'env' ? ' (Env)' : (cfg.metaVerifyTokenSource === 'dashboard' ? ' (Dashboard)' : '');
+    mvBadge.textContent = cfg.metaVerifyTokenSet ? `Configured${src}` : 'Not Set';
+    mvBadge.className = 'pill ' + (cfg.metaVerifyTokenSet ? 'ok' : '');
+  }
   const msBadge = document.getElementById('saMetaAppSecretBadge');
-  if (msBadge) { msBadge.textContent = cfg.metaAppSecretSet ? 'Configured' : 'Not Set'; msBadge.className = 'pill ' + (cfg.metaAppSecretSet ? 'ok' : ''); }
+  if (msBadge) {
+    const src = cfg.metaAppSecretSource === 'env' ? ' (Env)' : (cfg.metaAppSecretSource === 'dashboard' ? ' (Dashboard)' : '');
+    msBadge.textContent = cfg.metaAppSecretSet ? `Configured${src}` : 'Not Set';
+    msBadge.className = 'pill ' + (cfg.metaAppSecretSet ? 'ok' : '');
+  }
   const mBadge = document.getElementById('saMetaStatusBadge');
   if (mBadge) { mBadge.textContent = cfg.metaConfigured ? 'Configured' : 'Not Configured'; mBadge.className = 'pill ' + (cfg.metaConfigured ? 'ok' : ''); }
   renderSaCustomCategories();

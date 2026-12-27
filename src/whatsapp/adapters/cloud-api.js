@@ -14,22 +14,30 @@ function setCloudApiFetchForTest(fn) {
 async function resolveMetaPlatformConfig() {
   const sysRes = await db.query("SELECT value FROM system_settings WHERE key = 'platform'").catch(() => ({ rows: [] }));
   const p = sysRes.rows[0]?.value || {};
-  const verifyToken = String(
-    env.META_VERIFY_TOKEN
-    || (p.metaVerifyTokenEnc ? decryptSecret(p.metaVerifyTokenEnc) : '')
+  const dbVerifyToken = String(
+    (p.metaVerifyTokenEnc ? decryptSecret(p.metaVerifyTokenEnc) : '')
     || p.metaVerifyToken
     || ''
   ).trim();
-  const appSecret = String(
-    env.META_APP_SECRET
-    || (p.metaAppSecretEnc ? decryptSecret(p.metaAppSecretEnc) : '')
+  const envVerifyToken = String(env.META_VERIFY_TOKEN || '').trim();
+  const verifyToken = dbVerifyToken || envVerifyToken;
+  const verifyTokenSource = dbVerifyToken ? 'dashboard' : (envVerifyToken ? 'env' : 'none');
+  const dbAppSecret = String(
+    (p.metaAppSecretEnc ? decryptSecret(p.metaAppSecretEnc) : '')
     || p.metaAppSecret
     || ''
   ).trim();
+  const envAppSecret = String(env.META_APP_SECRET || '').trim();
+  const appSecret = dbAppSecret || envAppSecret;
+  const appSecretSource = dbAppSecret ? 'dashboard' : (envAppSecret ? 'env' : 'none');
   const graphVersion = String(env.META_GRAPH_VERSION || p.metaGraphVersion || 'v21.0').trim() || 'v21.0';
   return {
     verifyToken,
+    verifyTokenSource,
+    verifyTokensAccepted: [...new Set([dbVerifyToken, envVerifyToken].filter(Boolean))],
     appSecret,
+    appSecretSource,
+    appSecretsAccepted: [...new Set([dbAppSecret, envAppSecret].filter(Boolean))],
     graphVersion,
     configured: Boolean(verifyToken)
   };
@@ -262,7 +270,9 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
 
   async verifyWebhookSignatureAsync(rawBody, signatureHeader) {
     const metaCfg = await resolveMetaPlatformConfig();
-    return this.verifyWebhookSignature(rawBody, signatureHeader, metaCfg.appSecret);
+    const secrets = metaCfg.appSecretsAccepted || (metaCfg.appSecret ? [metaCfg.appSecret] : []);
+    if (!secrets.length) return true;
+    return secrets.some(sec => this.verifyWebhookSignature(rawBody, signatureHeader, sec));
   }
 }
 

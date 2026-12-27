@@ -1547,18 +1547,15 @@ function sanitizePlatformConfig(cfg = {}) {
   const hasSmtpPass = !!(safe.smtpPass || env.SMTP_PASS);
   const hasBrevoKey = !!(safe.brevoApiKey || process.env.BREVO_API_KEY);
   const hasResendKey = !!(safe.resendApiKey || process.env.RESEND_API_KEY);
-  const hasMetaVerifyToken = !!String(
-    env.META_VERIFY_TOKEN
-    || (safe.metaVerifyTokenEnc ? decryptSecret(safe.metaVerifyTokenEnc) : '')
-    || safe.metaVerifyToken
-    || ''
-  ).trim();
-  const hasMetaAppSecret = !!String(
-    env.META_APP_SECRET
-    || (safe.metaAppSecretEnc ? decryptSecret(safe.metaAppSecretEnc) : '')
-    || safe.metaAppSecret
-    || ''
-  ).trim();
+  const dbVerifyTok = String((safe.metaVerifyTokenEnc ? decryptSecret(safe.metaVerifyTokenEnc) : '') || safe.metaVerifyToken || '').trim();
+  const envVerifyTok = String(env.META_VERIFY_TOKEN || '').trim();
+  const hasMetaVerifyToken = !!(dbVerifyTok || envVerifyTok);
+  const metaVerifyTokenSource = dbVerifyTok ? 'dashboard' : (envVerifyTok ? 'env' : 'none');
+
+  const dbAppSec = String((safe.metaAppSecretEnc ? decryptSecret(safe.metaAppSecretEnc) : '') || safe.metaAppSecret || '').trim();
+  const envAppSec = String(env.META_APP_SECRET || '').trim();
+  const hasMetaAppSecret = !!(dbAppSec || envAppSec);
+  const metaAppSecretSource = dbAppSec ? 'dashboard' : (envAppSec ? 'env' : 'none');
   const vault = getVaultStatus();
   const effGoogleClientId = String(env.GOOGLE_CLIENT_ID || safe.googleClientId || '').trim();
   const effSmtpHost = String(safe.smtpHost || env.SMTP_HOST || '').trim();
@@ -1598,7 +1595,9 @@ function sanitizePlatformConfig(cfg = {}) {
     vaultSource: vault.source,
     metaGraphVersion: effMetaGraphVersion,
     metaVerifyTokenSet: hasMetaVerifyToken,
+    metaVerifyTokenSource,
     metaAppSecretSet: hasMetaAppSecret,
+    metaAppSecretSource,
     metaConfigured: hasMetaVerifyToken,
     metaWebhookUrlPath: '/api/webhooks/whatsapp'
   };

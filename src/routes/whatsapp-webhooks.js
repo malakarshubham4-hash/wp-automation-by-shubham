@@ -22,9 +22,11 @@ router.get('/api/webhooks/whatsapp', async (req, res) => {
     return res.status(403).send('Forbidden');
   }
 
-  // Match global META_VERIFY_TOKEN (env or encrypted Super Admin platform setting) or per-tenant encrypted verify token
+  // Match dashboard-saved or env META_VERIFY_TOKEN (both accepted if both set) or per-tenant encrypted verify token
   const metaCfg = await resolveMetaPlatformConfig();
-  if (metaCfg.verifyToken && token === metaCfg.verifyToken) {
+  const matchedGlobal = (metaCfg.verifyTokensAccepted || (metaCfg.verifyToken ? [metaCfg.verifyToken] : []))
+    .some(expected => expected && expected === token);
+  if (matchedGlobal) {
     return res.status(200).send(challenge);
   }
 
