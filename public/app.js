@@ -959,9 +959,19 @@ async function loadWaBadge() {
       b.className = 'pill ok';
       return;
     }
-    const s = await api('/api/status');
-    b.textContent = 'WA: ' + s.connection;
-    b.className = 'pill ' + (s.connection === 'open' ? 'ok' : (s.connection === 'qr' ? 'qr' : 'bad'));
+    const [connRes, s] = await Promise.all([
+      api('/api/whatsapp/connections').catch(() => null),
+      api('/api/status').catch(() => ({ connection: 'disconnected' }))
+    ]);
+    const cloud = connRes?.connections?.find(c => c.provider === 'cloud_api') || null;
+    const primary = connRes?.primaryProvider || 'baileys';
+    if (primary === 'cloud_api' && cloud?.connection === 'connected') {
+      b.textContent = 'WA: Cloud API Connected ✓';
+      b.className = 'pill ok';
+    } else {
+      b.textContent = 'WA: ' + (s.connection || 'disconnected');
+      b.className = 'pill ' + (s.connection === 'open' ? 'ok' : (s.connection === 'qr' ? 'qr' : 'bad'));
+    }
   } catch (_) {}
 }
 

@@ -4,6 +4,7 @@ const db = require('../../db/client');
 const { WhatsAppAdapterBase } = require('./base');
 const { encryptSecret, decryptSecret } = require('../../utils/crypto-vault');
 const { cleanPhone } = require('../../utils/text');
+const repo = require('../../db/repositories');
 
 let _cloudFetchOverride = null;
 
@@ -177,7 +178,7 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
     };
   }
 
-  async sendText(businessId, to, text) {
+  async sendText(businessId, to, text, opts = {}) {
     const row = await this.getConnectionRow(businessId);
     if (!row || row.status !== 'connected') {
       throw new Error('WhatsApp Cloud API is not connected for this business');
@@ -185,13 +186,30 @@ class CloudApiAdapter extends WhatsAppAdapterBase {
     const phone = cleanPhone(to);
     if (!phone) throw new Error('Valid recipient phone number is required');
 
-    return this.callGraphApi(row, {
+    const bodyText = String(text || '');
+    const out = await this.callGraphApi(row, {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to: phone,
       type: 'text',
-      text: { preview_url: false, body: String(text || '') }
+      text: { preview_url: false, body: bodyText }
     });
+
+    // Record outbound Cloud API message so Shared Inbox displays bot/staff replies too
+    const jid = `${phone}@s.whatsapp.net`;
+    await repo.saveMessage(businessId, {
+      externalId: out.id || null,
+      jid,
+      phone,
+      direction: 'outbound',
+      fromMe: true,
+      senderType: opts.senderType || 'bot',
+      text: bodyText,
+      msgType: 'text',
+      deliveryStatus: 'sent'
+    }).catch(() => {});
+
+    return out;
   }
 
   async sendTemplate(businessId, to, templateName, languageCode = 'en_US', components = []) {
