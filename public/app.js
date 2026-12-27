@@ -2508,9 +2508,10 @@ function renderIndustryOverviewKpis(a, bizType) {
 }
 
 async function loadOverview() {
-  const [anaRes, stRes, msgRes, aptRes, ordRes] = await Promise.all([
+  const [anaRes, stRes, connRes, msgRes, aptRes, ordRes] = await Promise.all([
     api('/api/analytics'),
     api('/api/status'),
+    api('/api/whatsapp/connections').catch(() => null),
     api('/api/messages'),
     api('/api/appointments?status=pending').catch(() => ({ appointments: [] })),
     api('/api/orders?status=pending').catch(() => ({ orders: [] }))
@@ -2526,7 +2527,11 @@ async function loadOverview() {
   const kpiGrid = document.getElementById('overviewKpiGrid');
   if (kpiGrid) kpiGrid.innerHTML = renderIndustryOverviewKpis(a, bizType);
 
-  document.getElementById('ovWaStatusText').textContent = `Connection: ${stRes.connection}${stRes.phoneNumber ? ' (' + stRes.phoneNumber + ')' : ''}`;
+  const cloudConn = connRes?.connections?.find(c => c.provider === 'cloud_api') || null;
+  const ovText = (connRes?.primaryProvider === 'cloud_api' && cloudConn?.connection === 'connected')
+    ? `Connection: Official Cloud API Connected ✓${cloudConn.phoneNumber ? ' (' + cloudConn.phoneNumber + ')' : ''}`
+    : `Connection: ${stRes.connection}${stRes.phoneNumber ? ' (' + stRes.phoneNumber + ')' : ''}`;
+  document.getElementById('ovWaStatusText').textContent = ovText;
   document.getElementById('overviewTrendChart').innerHTML = renderTrendSvg(a.dailyMessages || []);
 
   document.getElementById('ovRecentMsgs').innerHTML = (msgRes.messages || []).slice(0, 10).map(m => `
