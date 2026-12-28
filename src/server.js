@@ -68,6 +68,10 @@ function createApp() {
   app.use('/api/staff', staffRoutes);
   app.use('/api', analyticsRoutes);
 
+  app.get(['/landing', '/home'], (_req, res) => {
+    return res.sendFile(path.join(__dirname, '..', 'public', 'landing.html'));
+  });
+
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   // Safe error handler (never leaks internal stack traces or file paths)
