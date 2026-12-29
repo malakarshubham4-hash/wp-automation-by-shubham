@@ -950,6 +950,35 @@ function toggleNavGroup(groupId, btnEl) {
   }
 }
 
+function pulseNavProgress() {
+  let bar = document.getElementById('rsNavProgress');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'rsNavProgress';
+    bar.className = 'rs-nav-progress';
+    bar.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bar);
+  }
+  bar.classList.remove('active');
+  void bar.offsetWidth;
+  bar.classList.add('active');
+  clearTimeout(window.__rsProgTimer);
+  window.__rsProgTimer = setTimeout(() => bar.classList.remove('active'), 480);
+}
+
+// Smooth cross-page fade transition for links to /landing or /
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href]');
+  if (!a || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const href = a.getAttribute('href') || '';
+  if (href === '/landing' || href === '/home' || href === '/docs.html') {
+    e.preventDefault();
+    pulseNavProgress();
+    document.body.classList.add('rs-page-leaving');
+    setTimeout(() => { window.location.href = href; }, 210);
+  }
+});
+
 function navigate(section, btnEl) {
   if (section === 'superadmin') section = 'sa-overview';
   if (state.user?.role === 'super_admin' && !state.adminAccessSession && !isPlatformSec(section)) {
@@ -958,11 +987,24 @@ function navigate(section, btnEl) {
   if (state.user && state.user.role !== 'super_admin' && isPlatformSec(section)) {
     section = 'overview';
   }
+  const changed = state.currentSection !== section;
   state.currentSection = section;
   localStorage.setItem('bm_section', section);
-  document.querySelectorAll('.section-view').forEach(s => s.classList.add('hidden'));
+  document.querySelectorAll('.section-view').forEach(s => {
+    s.classList.add('hidden');
+    s.classList.remove('page-entering');
+  });
   const target = document.getElementById('sec-' + section);
-  if (target) target.classList.remove('hidden');
+  if (target) {
+    target.classList.remove('hidden');
+    void target.offsetWidth;
+    target.classList.add('page-entering');
+  }
+  if (changed) {
+    pulseNavProgress();
+    const contentEl = document.querySelector('.content');
+    if (contentEl && contentEl.scrollTop > 40) contentEl.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   document.querySelectorAll('#sidebarNav .nav-btn').forEach(b => b.classList.remove('active'));
   const activeBtn = btnEl || document.querySelector(`#sidebarNav .nav-btn[data-section="${section}"]`);
