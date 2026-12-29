@@ -243,15 +243,69 @@ try {
   }
 } catch (_) {}
 
+const AUTH_MODE_COPY = {
+  login: {
+    html: 'Welcome Back <span class="wave-hand" aria-hidden="true">👋</span>',
+    sub: 'Login to your ReplySetu account'
+  },
+  register: {
+    html: 'Create Your Account <span class="wave-hand" aria-hidden="true">🚀</span>',
+    sub: 'Start your 7-day free trial — no card required'
+  },
+  otp: {
+    html: 'Quick OTP Sign In <span class="wave-hand" aria-hidden="true">🔐</span>',
+    sub: 'Sign in using a 6-digit WhatsApp or Email OTP'
+  },
+  'otp-signup': {
+    html: 'Set Up Your Business <span class="wave-hand" aria-hidden="true">🎉</span>',
+    sub: 'Email verified — complete your workspace setup'
+  },
+  'google-signup': {
+    html: 'Complete Google Setup <span class="wave-hand" aria-hidden="true">✨</span>',
+    sub: 'One last step to launch your ReplySetu dashboard'
+  },
+  apikey: {
+    html: 'API Key Access <span class="wave-hand" aria-hidden="true">🔑</span>',
+    sub: 'Connect securely with your scoped business API key'
+  },
+  forgot: {
+    html: 'Forgot Password? <span class="wave-hand" aria-hidden="true">🔄</span>',
+    sub: 'Enter your registered email to receive a reset code'
+  },
+  reset: {
+    html: 'Reset Password <span class="wave-hand" aria-hidden="true">🛡️</span>',
+    sub: 'Set a new strong password with your reset token'
+  }
+};
+
 function toggleAuthMode(mode) {
-  document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
-  document.getElementById('otpForm')?.classList.toggle('hidden', mode !== 'otp');
-  document.getElementById('otpSignupForm')?.classList.toggle('hidden', mode !== 'otp-signup');
-  document.getElementById('googleSignupForm')?.classList.toggle('hidden', mode !== 'google-signup');
-  document.getElementById('registerForm').classList.toggle('hidden', mode !== 'register');
-  document.getElementById('apiKeyForm').classList.toggle('hidden', mode !== 'apikey');
-  document.getElementById('forgotPasswordForm')?.classList.toggle('hidden', mode !== 'forgot');
-  document.getElementById('resetTokenForm').classList.toggle('hidden', mode !== 'reset');
+  const map = {
+    login: 'loginForm',
+    otp: 'otpForm',
+    'otp-signup': 'otpSignupForm',
+    'google-signup': 'googleSignupForm',
+    register: 'registerForm',
+    apikey: 'apiKeyForm',
+    forgot: 'forgotPasswordForm',
+    reset: 'resetTokenForm'
+  };
+  Object.entries(map).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const isActive = k === mode;
+    el.classList.toggle('hidden', !isActive);
+    if (isActive) {
+      el.classList.remove('auth-form-enter');
+      void el.offsetWidth;
+      el.classList.add('auth-form-enter');
+    }
+  });
+  const copy = AUTH_MODE_COPY[mode] || AUTH_MODE_COPY.login;
+  const titleEl = document.getElementById('authWelcomeTitle');
+  const subEl = document.getElementById('authWelcomeSub');
+  if (titleEl) titleEl.innerHTML = copy.html;
+  if (subEl) subEl.textContent = copy.sub;
+
   document.getElementById('tabLoginBtn').className = 'small ' + (mode === 'login' ? '' : 'secondary');
   if (document.getElementById('tabOtpBtn')) document.getElementById('tabOtpBtn').className = 'small ' + (mode === 'otp' ? '' : 'secondary');
   document.getElementById('tabRegisterBtn').className = 'small ' + (mode === 'register' ? '' : 'secondary');
