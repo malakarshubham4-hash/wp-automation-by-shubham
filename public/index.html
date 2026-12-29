@@ -20,49 +20,35 @@
 
   <!-- AUTH VIEW -->
   <section id="authShell" class="auth-shell">
-    <div class="auth-bg-waves" aria-hidden="true">
-      <div class="auth-orb orb-1"></div>
-      <div class="auth-orb orb-2"></div>
-      <div class="auth-orb orb-3"></div>
-      <svg class="auth-wave-svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
-        <path fill="rgba(29,78,216,0.16)" d="M0,192L60,181.3C120,171,240,149,360,165.3C480,181,600,235,720,234.7C840,235,960,181,1080,154.7C1200,128,1320,128,1380,128L1440,128L1440,320L0,320Z"></path>
-        <path fill="rgba(56,189,248,0.10)" d="M0,256L80,234.7C160,213,320,171,480,176C640,181,800,235,960,240C1120,245,1280,203,1360,181.3L1440,160L1440,320L0,320Z"></path>
-      </svg>
+    <div class="auth-full-bg" aria-hidden="true">
+      <img class="auth-bg-photo" src="/assets/login-visual.jpg" alt="" />
+      <div class="auth-bg-scrim"></div>
+      <div class="auth-energy-trail"></div>
     </div>
 
-    <div class="auth-neon-frame">
-      <span class="auth-corner-arrow arrow-tr" aria-hidden="true">↷</span>
-      <span class="auth-corner-arrow arrow-bl" aria-hidden="true">↶</span>
+    <div class="auth-stage-layout">
+      <div class="auth-stage-left" aria-hidden="true">
+        <div class="auth-stage-chip">
+          <span class="vis-live-dot"></span>
+          <span>24×7 Automated Replies · Official Cloud API</span>
+        </div>
+      </div>
 
-      <div class="auth-split-card">
-        <!-- LEFT: PHOTOREALISTIC 3D ANIMATED SAAS VISUAL -->
-        <aside class="auth-visual" aria-hidden="true">
-          <div class="vis-photo-stage">
-            <img class="vis-photo-img" src="/assets/login-visual.jpg" alt="" />
-            <div class="vis-photo-vignette"></div>
-            <div class="vis-photo-scan"></div>
-            <div class="vis-caption">
-              <span class="vis-live-dot"></span>
-              <span>24×7 Automated Replies · Official Cloud API</span>
+      <!-- RIGHT: FROSTED WHITE GLASS AUTH CARD -->
+      <div class="auth-card auth-glass-card">
+        <div class="auth-hero">
+          <div class="auth-brand-row">
+            <div class="auth-logo-wrap">
+              <img src="/assets/replysetu-logo-sm.png" alt="ReplySetu Official Logo" />
+            </div>
+            <div style="text-align:left">
+              <div class="auth-brand-title">Reply<span>Setu</span></div>
+              <div class="auth-brand-tagline">Aapka Business, Ab Smart!</div>
             </div>
           </div>
-        </aside>
-
-        <!-- RIGHT: AUTH FORM PANEL -->
-        <div class="auth-card auth-form-pane">
-          <div class="auth-hero">
-            <div class="auth-brand-row">
-              <div class="auth-logo-wrap">
-                <img src="/assets/replysetu-logo-sm.png" alt="ReplySetu Official Logo" />
-              </div>
-              <div style="text-align:left">
-                <div class="auth-brand-title">Reply<span>Setu</span></div>
-                <div class="auth-brand-tagline">Aapka Business, Ab Smart!</div>
-              </div>
-            </div>
-            <h1 id="authWelcomeTitle" class="auth-welcome">Welcome Back</h1>
-            <p id="authWelcomeSub" class="auth-sub">Login to your ReplySetu account</p>
-          </div>
+          <h1 id="authWelcomeTitle" class="auth-welcome">Welcome Back</h1>
+          <p id="authWelcomeSub" class="auth-sub">Login to your ReplySetu account</p>
+        </div>
 
           <div class="auth-mode-tabs">
             <button id="tabLoginBtn" class="small" type="button" onclick="toggleAuthMode('login')">Sign In</button>
@@ -267,8 +253,7 @@
         <button type="submit" style="width:100%">Update Password &amp; Sign In</button>
       </form>
 
-      <p id="authError" class="muted" style="color:#fca5a5;margin-top:10px;text-align:center"></p>
-        </div>
+      <p id="authError" class="muted" style="color:#b91c1c;margin-top:10px;text-align:center;font-weight:600"></p>
       </div>
     </div>
   </section>
