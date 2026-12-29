@@ -245,11 +245,11 @@ try {
 
 const AUTH_MODE_COPY = {
   login: {
-    html: 'Welcome Back <span class="wave-hand" aria-hidden="true">👋</span>',
+    html: 'Welcome Back',
     sub: 'Login to your ReplySetu account'
   },
   register: {
-    html: 'Create Your Account <span class="wave-hand" aria-hidden="true">🚀</span>',
+    html: 'Create Your Account',
     sub: 'Start your 7-day free trial — no card required'
   },
   otp: {
