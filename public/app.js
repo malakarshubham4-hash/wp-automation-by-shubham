@@ -225,6 +225,24 @@ function closeModal() {
 state.authProviders = { googleEnabled: false, googleClientId: '', googleOAuthRedirectEnabled: false };
 state.googleSignupTicket = '';
 
+function togglePasswordVis(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  if (btn) btn.style.color = show ? '#38bdf8' : '#94a3b8';
+}
+
+// Auto-open register tab if linked from /landing ("/?mode=register")
+try {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('mode') === 'register') {
+    window.addEventListener('DOMContentLoaded', () => {
+      if (typeof toggleAuthMode === 'function') toggleAuthMode('register');
+    });
+  }
+} catch (_) {}
+
 function toggleAuthMode(mode) {
   document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
   document.getElementById('otpForm')?.classList.toggle('hidden', mode !== 'otp');

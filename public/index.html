@@ -20,48 +20,148 @@
 
   <!-- AUTH VIEW -->
   <section id="authShell" class="auth-shell">
-    <div class="auth-card">
-      <div class="auth-hero">
-        <div class="auth-logo-wrap">
-          <img src="/assets/replysetu-logo.jpg" alt="ReplySetu Official Logo" />
-        </div>
-        <div class="auth-brand-title">ReplySetu</div>
-        <div class="auth-brand-tagline">Aapka Business, Ab Smart!</div>
-      </div>
+    <div class="auth-bg-waves" aria-hidden="true">
+      <div class="auth-orb orb-1"></div>
+      <div class="auth-orb orb-2"></div>
+      <div class="auth-orb orb-3"></div>
+      <svg class="auth-wave-svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
+        <path fill="rgba(29,78,216,0.16)" d="M0,192L60,181.3C120,171,240,149,360,165.3C480,181,600,235,720,234.7C840,235,960,181,1080,154.7C1200,128,1320,128,1380,128L1440,128L1440,320L0,320Z"></path>
+        <path fill="rgba(56,189,248,0.10)" d="M0,256L80,234.7C160,213,320,171,480,176C640,181,800,235,960,240C1120,245,1280,203,1360,181.3L1440,160L1440,320L0,320Z"></path>
+      </svg>
+    </div>
 
-      <div class="btn-row" style="justify-content:center;margin-bottom:14px">
-        <button id="tabLoginBtn" class="small" type="button" onclick="toggleAuthMode('login')">Sign In</button>
-        <button id="tabOtpBtn" class="small secondary" type="button" onclick="toggleAuthMode('otp')">OTP Login</button>
-        <button id="tabRegisterBtn" class="small secondary" type="button" onclick="toggleAuthMode('register')">Create Business</button>
-        <button id="tabKeyBtn" class="small secondary" type="button" onclick="toggleAuthMode('apikey')">API Key</button>
-        <button id="tabResetBtn" class="small secondary" type="button" onclick="toggleAuthMode('reset')">Reset Password</button>
-      </div>
+    <div class="auth-neon-frame">
+      <span class="auth-corner-arrow arrow-tr" aria-hidden="true">↷</span>
+      <span class="auth-corner-arrow arrow-bl" aria-hidden="true">↶</span>
 
-      <form id="loginForm" onsubmit="handleLogin(event)">
-        <label for="loginEmail">Work Email or Login ID</label>
-        <input id="loginEmail" type="text" placeholder="owner@business.com or login_id" autocomplete="username" required />
-        <label for="loginPassword">Password</label>
-        <input id="loginPassword" type="password" placeholder="Enter password" autocomplete="current-password" required />
-        <div style="display:flex;justify-content:flex-end;margin:-4px 0 10px">
-          <button type="button" class="link-btn" style="background:none;border:none;color:var(--bm-primary);font-size:12px;cursor:pointer;padding:0;font-weight:600" onclick="toggleAuthMode('forgot')">Forgot Password?</button>
-        </div>
-        <div id="loginMfaGroup" class="hidden">
-          <label for="loginMfaCode">Authenticator MFA Code (6 digits)</label>
-          <input id="loginMfaCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
-        </div>
-        <button type="submit" style="width:100%">Sign In to Workspace</button>
-        <div class="auth-divider"><span>OR CONTINUE WITH</span></div>
-        <div id="googleGisBtnContainer" style="display:flex;justify-content:center;margin-bottom:8px"></div>
-        <button id="googleConnectBtn" type="button" class="google-auth-btn" onclick="startGoogleLogin()">
-          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4c-7.7 0-14.3 4.3-17.7 10.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C41 35.4 44 30.2 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
-          <span id="googleBtnLabel">Continue with Google</span>
-        </button>
-        <div id="googleSetupHint" class="muted hidden" style="margin-top:8px;font-size:11px;text-align:center;color:#d6d0c0"></div>
-        <div style="text-align:center;margin-top:14px;font-size:13px;color:#cbd5e1">
-          New to ReplySetu?
-          <button type="button" id="loginRegisterCta" class="small outline" style="margin-left:6px;padding:5px 12px" onclick="toggleAuthMode('register')">Register New Business</button>
-        </div>
-      </form>
+      <div class="auth-split-card">
+        <!-- LEFT: ANIMATED SAAS AUTOMATION STAGE -->
+        <aside class="auth-visual" aria-hidden="true">
+          <div class="vis-stage">
+            <div class="vis-glow"></div>
+
+            <!-- Rotating gears -->
+            <svg class="vis-gear gear-lg" viewBox="0 0 64 64" fill="none">
+              <path fill="url(#gGear)" d="M36.5 4h-9l-1.5 7.4a20.4 20.4 0 0 0-5.4 2.2l-6.4-4-6.4 6.4 4 6.4a20.4 20.4 0 0 0-2.2 5.4L2 29.3v9l7.4 1.5a20.4 20.4 0 0 0 2.2 5.4l-4 6.4 6.4 6.4 6.4-4a20.4 20.4 0 0 0 5.4 2.2L27.5 64h9l1.5-7.4a20.4 20.4 0 0 0 5.4-2.2l6.4 4 6.4-6.4-4-6.4a20.4 20.4 0 0 0 2.2-5.4L62 38.3v-9l-7.4-1.5a20.4 20.4 0 0 0-2.2-5.4l4-6.4-6.4-6.4-6.4 4a20.4 20.4 0 0 0-5.4-2.2L36.5 4ZM32 42a10 10 0 1 1 0-20 10 10 0 0 1 0 20Z"/>
+              <defs><linearGradient id="gGear" x1="0" y1="0" x2="64" y2="64"><stop stop-color="#93c5fd"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>
+            </svg>
+            <svg class="vis-gear gear-sm" viewBox="0 0 64 64" fill="none">
+              <path fill="#a5b4fc" opacity="0.88" d="M36.5 4h-9l-1.5 7.4a20.4 20.4 0 0 0-5.4 2.2l-6.4-4-6.4 6.4 4 6.4a20.4 20.4 0 0 0-2.2 5.4L2 29.3v9l7.4 1.5a20.4 20.4 0 0 0 2.2 5.4l-4 6.4 6.4 6.4 6.4-4a20.4 20.4 0 0 0 5.4 2.2L27.5 64h9l1.5-7.4a20.4 20.4 0 0 0 5.4-2.2l6.4 4 6.4-6.4-4-6.4a20.4 20.4 0 0 0 2.2-5.4L62 38.3v-9l-7.4-1.5a20.4 20.4 0 0 0-2.2-5.4l4-6.4-6.4-6.4-6.4 4a20.4 20.4 0 0 0-5.4-2.2L36.5 4ZM32 42a10 10 0 1 1 0-20 10 10 0 0 1 0 20Z"/>
+            </svg>
+
+            <!-- Floating green WhatsApp-style bubble -->
+            <div class="vis-wa-badge">
+              <svg viewBox="0 0 32 32" width="30" height="30" fill="none">
+                <path d="M16 4C9.4 4 4 9.1 4 15.4c0 2.4.8 4.6 2.1 6.4L4.7 28l6.5-1.5c1.5.7 3.1 1.1 4.8 1.1 6.6 0 12-5.1 12-11.4S22.6 4 16 4Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+                <circle cx="11.5" cy="15.5" r="1.4" fill="#fff"/>
+                <circle cx="16" cy="15.5" r="1.4" fill="#fff"/>
+                <circle cx="20.5" cy="15.5" r="1.4" fill="#fff"/>
+              </svg>
+            </div>
+
+            <!-- Floating laptop mockup -->
+            <div class="vis-laptop">
+              <div class="vis-screen">
+                <div class="vis-screen-bar"><span></span><span></span><span></span></div>
+                <div class="vis-screen-body">
+                  <div class="vis-side-lines"><i></i><i></i><i></i><i></i></div>
+                  <div class="vis-chat-area">
+                    <div class="vis-msg m1"><span></span><div><b></b><em></em></div></div>
+                    <div class="vis-msg m2"><div><b></b><em></em></div><span></span></div>
+                    <div class="vis-msg m3"><span></span><div><b></b></div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="vis-base"></div>
+            </div>
+
+            <!-- Animated bar chart card -->
+            <div class="vis-chart-card">
+              <div class="vc-bar b1"></div>
+              <div class="vc-bar b2"></div>
+              <div class="vc-bar b3"></div>
+              <div class="vc-bar b4"></div>
+            </div>
+
+            <div class="vis-caption">
+              <span class="vis-live-dot"></span>
+              <span>24×7 Automated Replies · Official Cloud API</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT: AUTH FORM PANEL -->
+        <div class="auth-card auth-form-pane">
+          <div class="auth-hero">
+            <div class="auth-brand-row">
+              <div class="auth-logo-wrap">
+                <img src="/assets/replysetu-logo-sm.png" alt="ReplySetu Official Logo" />
+              </div>
+              <div style="text-align:left">
+                <div class="auth-brand-title">Reply<span>Setu</span></div>
+                <div class="auth-brand-tagline">Aapka Business, Ab Smart! 🚀</div>
+              </div>
+            </div>
+            <h1 class="auth-welcome">Welcome Back <span class="wave-hand" aria-hidden="true">👋</span></h1>
+            <p class="auth-sub">Login to your ReplySetu account</p>
+          </div>
+
+          <div class="auth-mode-tabs">
+            <button id="tabLoginBtn" class="small" type="button" onclick="toggleAuthMode('login')">Sign In</button>
+            <button id="tabOtpBtn" class="small secondary" type="button" onclick="toggleAuthMode('otp')">OTP Login</button>
+            <button id="tabRegisterBtn" class="small secondary" type="button" onclick="toggleAuthMode('register')">Create Business</button>
+            <button id="tabKeyBtn" class="small secondary" type="button" onclick="toggleAuthMode('apikey')">API Key</button>
+            <button id="tabResetBtn" class="small secondary" type="button" onclick="toggleAuthMode('reset')">Reset</button>
+          </div>
+
+          <form id="loginForm" onsubmit="handleLogin(event)">
+            <label for="loginEmail" class="sr-only">Work Email or Login ID</label>
+            <div class="auth-input-wrap">
+              <span class="ai-ico" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+              </span>
+              <input id="loginEmail" type="text" placeholder="Enter your Email or Login ID" autocomplete="username" required />
+            </div>
+
+            <label for="loginPassword" class="sr-only">Password</label>
+            <div class="auth-input-wrap">
+              <span class="ai-ico" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>
+              </span>
+              <input id="loginPassword" type="password" placeholder="Enter your Password" autocomplete="current-password" required />
+              <button type="button" class="ai-eye" aria-label="Toggle password visibility" onclick="togglePasswordVis('loginPassword', this)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+
+            <div id="loginMfaGroup" class="hidden">
+              <label for="loginMfaCode">Authenticator MFA Code (6 digits)</label>
+              <input id="loginMfaCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+            </div>
+
+            <button type="submit" class="auth-submit-btn">Login <span class="btn-arrow">→</span></button>
+
+            <div class="auth-row-meta">
+              <label class="auth-remember"><input type="checkbox" id="loginRememberMe" checked /> Remember me</label>
+              <button type="button" class="auth-link-cyan" onclick="toggleAuthMode('forgot')">Forgot Password?</button>
+            </div>
+
+            <div class="auth-divider"><span>or</span></div>
+            <div id="googleGisBtnContainer" style="display:flex;justify-content:center;margin-bottom:8px"></div>
+            <button id="googleConnectBtn" type="button" class="google-auth-btn" onclick="startGoogleLogin()">
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4c-7.7 0-14.3 4.3-17.7 10.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C41 35.4 44 30.2 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+              <span id="googleBtnLabel">Continue with Google</span>
+            </button>
+            <div id="googleSetupHint" class="muted hidden" style="margin-top:8px;font-size:11px;text-align:center;color:#94a3b8"></div>
+
+            <div class="auth-bottom-cta">
+              Don't have an account?
+              <button type="button" id="loginRegisterCta" class="auth-link-cyan" onclick="toggleAuthMode('register')">Create Account</button>
+            </div>
+            <div style="text-align:center;margin-top:8px">
+              <a href="/landing" class="auth-home-link">← View Landing Page</a>
+            </div>
+          </form>
 
       <form id="otpForm" class="hidden" onsubmit="handleOtpVerify(event)">
         <label for="otpIdentifier">Mobile Number, Work Email, or Login ID</label>
@@ -201,6 +301,8 @@
       </form>
 
       <p id="authError" class="muted" style="color:#fca5a5;margin-top:10px;text-align:center"></p>
+        </div>
+      </div>
     </div>
   </section>
 
