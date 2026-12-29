@@ -87,6 +87,30 @@ a:hover { text-decoration: underline; }
   0% { transform: translateX(-6%) scaleX(0.94); opacity: 0.65; }
   100% { transform: translateX(8%) scaleX(1.08); opacity: 1; }
 }
+.bg-spin-gear {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.52;
+  filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.55));
+  will-change: transform;
+}
+.bg-spin-gear.gear-main {
+  width: 112px; height: 112px;
+  top: 22%; left: 6%;
+  animation: rsGearCW 14s linear infinite;
+}
+.bg-spin-gear.gear-sub {
+  width: 72px; height: 72px;
+  top: calc(22% + 86px); left: calc(6% + 84px);
+  opacity: 0.44;
+  animation: rsGearCCW 9s linear infinite;
+}
+@keyframes rsGearCW { to { transform: rotate(360deg); } }
+@keyframes rsGearCCW { to { transform: rotate(-360deg); } }
+@media (max-width: 900px) {
+  .bg-spin-gear.gear-main { width: 78px; height: 78px; top: 5%; left: 4%; opacity: 0.36; }
+  .bg-spin-gear.gear-sub { width: 52px; height: 52px; top: calc(5% + 60px); left: calc(4% + 58px); opacity: 0.30; }
+}
 
 .auth-stage-layout {
   position: relative; z-index: 2;
