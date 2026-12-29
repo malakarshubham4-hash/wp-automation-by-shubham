@@ -292,19 +292,26 @@
     /* INDUSTRIES */
     .ind-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
     .ind-card {
-      background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
-      text-align: center; box-shadow: var(--shadow-sm); transition: .2s ease;
+      background: #fff; border: 1px solid rgba(219, 229, 243, .95); border-radius: 20px; overflow: hidden;
+      text-align: center; box-shadow: 0 12px 30px rgba(13, 45, 110, .08);
+      transition: transform .25s cubic-bezier(.16,1,.3,1), box-shadow .25s ease, border-color .25s ease;
     }
-    .ind-card:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
+    .ind-card:hover { transform: translateY(-6px); box-shadow: 0 22px 44px rgba(21, 94, 239, .16); border-color: #93c5fd; }
     .ind-art {
-      height: 108px; display: flex; align-items: center; justify-content: center; font-size: 40px;
+      position: relative; height: 118px; display: flex; align-items: center; justify-content: center;
+      font-size: 44px; overflow: hidden;
     }
-    .ia-1 { background: linear-gradient(135deg, #dbeafe, #eff6ff); }
-    .ia-2 { background: linear-gradient(135deg, #ffedd5, #fff7ed); }
-    .ia-3 { background: linear-gradient(135deg, #d1fae5, #ecfdf5); }
-    .ia-4 { background: linear-gradient(135deg, #e0e7ff, #eef2ff); }
-    .ia-5 { background: linear-gradient(135deg, #fef3c7, #fffbeb); }
-    .ind-card div.lbl { padding: 13px 10px; font-size: 13.5px; font-weight: 800; color: var(--ink); }
+    .ind-art::after {
+      content: ''; position: absolute; inset: 0;
+      background: radial-gradient(circle at 28% 20%, rgba(255,255,255,.55), transparent 52%);
+      pointer-events: none;
+    }
+    .ia-1 { background: linear-gradient(145deg, #bfdbfe, #eff6ff 60%, #e0f2fe); }
+    .ia-2 { background: linear-gradient(145deg, #fed7aa, #fff7ed 60%, #ffedd5); }
+    .ia-3 { background: linear-gradient(145deg, #a7f3d0, #ecfdf5 60%, #d1fae5); }
+    .ia-4 { background: linear-gradient(145deg, #c7d2fe, #eef2ff 60%, #dbeafe); }
+    .ia-5 { background: linear-gradient(145deg, #fde68a, #fffbeb 60%, #fef3c7); }
+    .ind-card div.lbl { padding: 14px 10px; font-size: 13.5px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; }
 
     /* PRICING */
     .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: stretch; }
