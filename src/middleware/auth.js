@@ -54,15 +54,22 @@ function parseCookies(cookieHeader = '') {
   return out;
 }
 
+function safeEqualStr(a, b) {
+  const sa = Buffer.from(String(a || ''), 'utf8');
+  const sb = Buffer.from(String(b || ''), 'utf8');
+  if (!sa.length || sa.length !== sb.length) return false;
+  return crypto.timingSafeEqual(sa, sb);
+}
+
 function resolveLegacyKey(supplied) {
   if (!supplied) return null;
-  if (env.LEGACY_API_KEY && supplied === env.LEGACY_API_KEY) {
+  if (env.LEGACY_API_KEY && safeEqualStr(supplied, env.LEGACY_API_KEY)) {
     return { userId: null, email: 'legacy-api-key', role: 'business_admin', businessId: 'default', isLegacyKey: true };
   }
-  if (env.LEGACY_STAFF_API_KEY && supplied === env.LEGACY_STAFF_API_KEY) {
+  if (env.LEGACY_STAFF_API_KEY && safeEqualStr(supplied, env.LEGACY_STAFF_API_KEY)) {
     return { userId: null, email: 'legacy-staff-key', role: 'staff', businessId: 'default', isLegacyKey: true };
   }
-  if (env.LEGACY_VIEWER_API_KEY && supplied === env.LEGACY_VIEWER_API_KEY) {
+  if (env.LEGACY_VIEWER_API_KEY && safeEqualStr(supplied, env.LEGACY_VIEWER_API_KEY)) {
     return { userId: null, email: 'legacy-viewer-key', role: 'viewer', businessId: 'default', isLegacyKey: true };
   }
   return null;

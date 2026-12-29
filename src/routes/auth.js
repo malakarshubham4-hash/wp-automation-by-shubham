@@ -17,6 +17,22 @@ const { isSmtpConfigured, sendOtpEmail } = require('../utils/mailer');
 
 const router = express.Router();
 
+function isSecureRequest(req) {
+  if (process.env.COOKIE_SECURE === '1') return true;
+  if (req?.secure) return true;
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function buildCookieOpts(req, maxAge) {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecureRequest(req),
+    maxAge
+  };
+}
+
 const MAX_FAILED_LOGIN_ATTEMPTS = Number(process.env.MAX_FAILED_LOGIN_ATTEMPTS || 5);
 const LOCKOUT_MINUTES = Number(process.env.LOGIN_LOCKOUT_MINUTES || 15);
 const OTP_EXPIRY_MINUTES = 10;
@@ -139,12 +155,7 @@ async function issueAuthenticatedLogin(user, req, res, via = 'password') {
 
   const { token } = await createAndTrackSession(user, req);
 
-  res.cookie('bm_token', token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production' && process.env.COOKIE_SECURE === '1',
-    maxAge: 7 * 24 * 60 * 60 * 1000
-  });
+  res.cookie('bm_token', token, buildCookieOpts(req, 7 * 24 * 60 * 60 * 1000));
 
   await repo.writeAuditLog({
     businessId: user.business_id,
@@ -917,7 +928,7 @@ router.get('/google/pending-signup', (req, res) => {
 });
 
 // Standard Google OAuth 2.0 Server Redirect Flow (for full hosted domains / VPS)
-router.get('/google/start', async (req, res) => {
+router.get('/google/start', authLimiter, async (req, res) => {
   try {
     const gCfg = await resolveGoogleAuthConfig();
     if (!gCfg.googleOAuthRedirectEnabled) {
@@ -925,7 +936,7 @@ router.get('/google/start', async (req, res) => {
     }
     const stateStr = crypto.randomBytes(24).toString('hex');
     const redirectUri = gCfg.redirectUri || `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
-    res.cookie('bm_g_state', stateStr, { httpOnly: true, sameSite: 'lax', maxAge: 10 * 60 * 1000 });
+    res.cookie('bm_g_state', stateStr, { httpOnly: true, sameSite: 'lax', secure: isSecureRequest(req), maxAge: 10 * 60 * 1000 });
     const params = new URLSearchParams({
       client_id: gCfg.clientId,
       redirect_uri: redirectUri,
@@ -940,7 +951,7 @@ router.get('/google/start', async (req, res) => {
   }
 });
 
-router.get('/google/callback', async (req, res) => {
+router.get('/google/callback', authLimiter, async (req, res) => {
   try {
     const code = String(req.query.code || '');
     const stateParam = String(req.query.state || '');
@@ -985,7 +996,7 @@ router.get('/google/callback', async (req, res) => {
         env.JWT_SECRET,
         { expiresIn: '15m' }
       );
-      res.cookie('bm_g_signup', signupTicket, { httpOnly: true, sameSite: 'lax', maxAge: 15 * 60 * 1000 });
+      res.cookie('bm_g_signup', signupTicket, { httpOnly: true, sameSite: 'lax', secure: isSecureRequest(req), maxAge: 15 * 60 * 1000 });
       return res.redirect('/?google_signup=1');
     }
 
@@ -1115,6 +1126,7 @@ router.post('/register', authLimiter, async (req, res) => {
     res.cookie('bm_token', token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: isSecureRequest(req),
       maxAge: 7 * 24 * 60 * 60 * 1000
     });
 

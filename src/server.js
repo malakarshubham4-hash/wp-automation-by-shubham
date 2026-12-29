@@ -7,7 +7,7 @@ const { runMigrations } = require('./db/migrations');
 const { migrateFromJson } = require('./db/migrate-json');
 const waManager = require('./whatsapp/manager');
 const { processCustomerMessage } = require('./automation/engine');
-const { buildHelmetMiddleware, buildCorsMiddleware, apiLimiter } = require('./middleware/security');
+const { buildHelmetMiddleware, buildPermissionsPolicyMiddleware, buildCorsMiddleware, apiLimiter } = require('./middleware/security');
 const { clinicTodayISO } = require('./utils/datetime');
 const { nowISO } = require('./utils/text');
 
@@ -33,6 +33,7 @@ function createApp() {
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 
   app.use(buildHelmetMiddleware());
+  app.use(buildPermissionsPolicyMiddleware());
   app.use(buildCorsMiddleware());
   app.use(express.json({
     limit: '15mb',
@@ -80,7 +81,12 @@ function createApp() {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ ok: false, error: 'Uploaded file exceeds 8MB limit' });
     }
-    return res.status(err.status || 400).json({ ok: false, error: err.message || 'Request failed' });
+    const status = err.status || 400;
+    const isProdServerErr = env.NODE_ENV === 'production' && status >= 500;
+    return res.status(status).json({
+      ok: false,
+      error: isProdServerErr ? 'Internal server error' : (err.message || 'Request failed')
+    });
   });
 
   return app;

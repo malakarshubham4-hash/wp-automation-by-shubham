@@ -6,9 +6,22 @@ const env = require('../config/env');
 
 function buildHelmetMiddleware() {
   return helmet({
-    contentSecurityPolicy: false, // Dashboard serves inline/local assets safely; keep CSP compatible
-    crossOriginEmbedderPolicy: false
+    contentSecurityPolicy: false, // Inline/local dashboard assets + Google GIS; keep compatible
+    crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // Required for Google Sign-In popup
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts: env.NODE_ENV === 'production'
+      ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+      : false
   });
+}
+
+function buildPermissionsPolicyMiddleware() {
+  return (_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
+    next();
+  };
 }
 
 function buildCorsMiddleware() {
@@ -70,6 +83,7 @@ const uploadPdfMiddleware = multer({
 
 module.exports = {
   buildHelmetMiddleware,
+  buildPermissionsPolicyMiddleware,
   buildCorsMiddleware,
   authLimiter,
   apiLimiter,
