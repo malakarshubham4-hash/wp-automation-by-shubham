@@ -788,7 +788,8 @@ pre.out { background: var(--bm-bg-elev); border: 1px solid var(--bm-border); col
 .sidebar {
   background:
     radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--bm-primary) 16%, transparent), transparent 42%),
-    var(--bm-sidebar, var(--bm-surface));
+    var(--bm-sidebar-bg, #0f172a);
+  color: var(--bm-sidebar-text, #f8fafc);
   box-shadow: 4px 0 28px rgba(0, 0, 0, 0.14);
 }
 .card {
