@@ -130,7 +130,7 @@ async function verifyGoogleIdToken(idToken, expectedClientId) {
   };
 }
 
-async function issueAuthenticatedLogin(user, req, res, via = 'password') {
+async function issueAuthenticatedLogin(user, req, res, via = 'password', opts = {}) {
   if (!user.active) {
     return { status: 403, body: { ok: false, error: 'Your user account has been suspended. Please contact your administrator.' } };
   }
@@ -154,8 +154,16 @@ async function issueAuthenticatedLogin(user, req, res, via = 'password') {
   );
 
   const { token } = await createAndTrackSession(user, req);
-
-  res.cookie('bm_token', token, buildCookieOpts(req, 7 * 24 * 60 * 60 * 1000));
+  const rememberMe = opts.rememberMe !== false;
+  const cookieOpts = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecureRequest(req)
+  };
+  if (rememberMe) {
+    cookieOpts.maxAge = 30 * 24 * 60 * 60 * 1000; // 30 days
+  }
+  res.cookie('bm_token', token, cookieOpts);
 
   await repo.writeAuditLog({
     businessId: user.business_id,
@@ -366,7 +374,8 @@ router.post('/login', authLimiter, async (req, res) => {
       }
     }
 
-    const out = await issueAuthenticatedLogin(user, req, res, identifier === user.login_id ? 'login_id' : 'email');
+    const rememberMe = req.body?.rememberMe !== false;
+    const out = await issueAuthenticatedLogin(user, req, res, identifier === user.login_id ? 'login_id' : 'email', { rememberMe });
     return res.status(out.status).json(out.body);
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });

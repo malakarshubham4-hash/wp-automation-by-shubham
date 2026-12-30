@@ -1,5 +1,5 @@
 let state = {
-  token: localStorage.getItem('bm_token') || '',
+  token: localStorage.getItem('bm_token') || sessionStorage.getItem('bm_token') || '',
   apiKey: localStorage.getItem('bm_api_key') || '',
   tenantId: localStorage.getItem('bm_tenant_id') || '',
   adminAccessSessionId: localStorage.getItem('bm_admin_access_id') || '',
@@ -551,16 +551,35 @@ async function handleOtpSignupComplete(e) {
   }
 }
 
+function restoreRememberedEmail() {
+  try {
+    const saved = localStorage.getItem('bm_remember_email') || '';
+    const emailEl = document.getElementById('loginEmail');
+    const remEl = document.getElementById('loginRememberMe');
+    if (saved) {
+      if (emailEl && !emailEl.value) emailEl.value = saved;
+      if (remEl) remEl.checked = true;
+    } else if (remEl) {
+      remEl.checked = localStorage.getItem('bm_remember_pref') !== '0';
+    }
+  } catch (_) {}
+}
+
+window.addEventListener('DOMContentLoaded', restoreRememberedEmail);
+
 async function handleLogin(e) {
   e.preventDefault();
   try {
     const email = document.getElementById('loginEmail').value.trim();
     const password = document.getElementById('loginPassword').value;
     const mfaCode = document.getElementById('loginMfaCode')?.value?.trim() || '';
+    const rememberMe = document.getElementById('loginRememberMe')
+      ? !!document.getElementById('loginRememberMe').checked
+      : true;
     const r = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, ...(mfaCode ? { mfaCode } : {}) })
+      body: JSON.stringify({ email, password, rememberMe, ...(mfaCode ? { mfaCode } : {}) })
     });
     const d = await r.json();
     if (!r.ok) {
@@ -575,7 +594,17 @@ async function handleLogin(e) {
     state.tenantId = '';
     state.adminAccessSessionId = '';
     state.adminAccessSession = null;
-    localStorage.setItem('bm_token', d.token);
+    if (rememberMe) {
+      localStorage.setItem('bm_token', d.token);
+      sessionStorage.removeItem('bm_token');
+      localStorage.setItem('bm_remember_email', email);
+      localStorage.setItem('bm_remember_pref', '1');
+    } else {
+      sessionStorage.setItem('bm_token', d.token);
+      localStorage.removeItem('bm_token');
+      localStorage.removeItem('bm_remember_email');
+      localStorage.setItem('bm_remember_pref', '0');
+    }
     localStorage.removeItem('bm_api_key');
     localStorage.removeItem('bm_tenant_id');
     localStorage.removeItem('bm_admin_access_id');
@@ -707,6 +736,7 @@ async function logoutAuth() {
   const splash = document.getElementById('appLoadingScreen');
   if (splash) splash.classList.add('hidden');
   localStorage.removeItem('bm_token');
+  sessionStorage.removeItem('bm_token');
   localStorage.removeItem('bm_api_key');
   localStorage.removeItem('bm_tenant_id');
   localStorage.removeItem('bm_section');
@@ -723,6 +753,9 @@ async function logoutAuth() {
   document.getElementById('adminAccessBanner').classList.add('hidden');
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authShell').classList.remove('hidden');
+  const pwdEl = document.getElementById('loginPassword');
+  if (pwdEl) pwdEl.value = '';
+  restoreRememberedEmail();
 }
 
 function updateAdminAccessBanner() {
